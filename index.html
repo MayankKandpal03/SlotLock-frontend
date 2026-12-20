@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta
+      name="description"
+      content="Find sports courts, reserve a time and confirm your booking. Manage online, phone, WhatsApp and walk-in bookings in one place with SlotLock."
+    />
+    <meta name="theme-color" content="#101612" />
+    <link rel="icon" type="image/svg+xml" href="/mark.svg" />
+    <script>
+      if (location.pathname === '/') {
+        const photo = document.createElement('link')
+        photo.rel = 'preload'
+        photo.as = 'image'
+        photo.imageSrcset = '/images/court-800.webp 800w, /images/court-1586.webp 1586w'
+        photo.imageSizes = '100vw'
+        photo.fetchPriority = 'high'
+        document.head.append(photo)
+      }
+    </script>
+    <title>SlotLock — One slot, one booking.</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,357 @@
+import { useState, useEffect, useRef } from 'react'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useQuery, useMutation, useIsMutating } from '@tanstack/react-query'
+import {
+  ArrowLeft,
+  Sunrise,
+  Sun,
+  Moon,
+  Check,
+  Clock,
+  LockKeyhole,
+  RefreshCw,
+  MapPin,
+} from 'lucide-react'
+import { motion } from 'motion/react'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { Button } from '@/components/ui/button'
+import { Alert } from '@/components/ui/alert'
+import { Blank, Loading, ErrorState } from '@/components/shared/Feedback'
+import { api, base, type Venue, type Slot, type Court, Problem, taken } from '@/lib/api/client'
+import { cache, useVenue, grid, changed } from '@/lib/api/queries'
+import { changesOffset, local, day, money } from '@/lib/utils/time'
+import { useClock, useWait } from '@/hooks/useClock'
+import { useSession } from '@/features/auth/session'
+import { photo } from '@/features/venues/Search'
+import { receipt, storeReceipt } from '@/features/holds/receipt'
+import { DateStrip, validDate } from './DateStrip'
+export const free = (slot: Slot, now: number) =>
+  slot.status === 'FREE' && Date.parse(slot.start) > now
+export function SlotButton({
+  slot,
+  active,
+  zone,
+  now,
+  pick,
+  offset,
+}: {
+  slot: Slot
+  active: boolean
+  zone: string
+  now: number
+  pick: () => void
+  offset: boolean
+}) {
+  const past = Date.parse(slot.start) <= now
+  const state = active
+    ? 'Selected'
+    : past
+      ? 'Expired'
+      : slot.status === 'FREE'
+        ? 'Available'
+        : slot.status === 'BOOKED'
+          ? 'Booked'
+          : 'Held'
+  const Icon = active ? Check : slot.status === 'BOOKED' ? LockKeyhole : Clock
+  return (
+    <motion.button
+      type="button"
+      whileTap={{ scale: 0.97 }}
+      className="slot"
+      data-state={state}
+      disabled={!free(slot, now)}
+      aria-pressed={active}
+      onClick={pick}
+    >
+      <strong>{local(slot.start, zone, offset ? 'h:mm a xxx' : 'h:mm a')}</strong>
+      <span>
+        {state !== 'Available' && <Icon />}
+        {state}
+      </span>
+      <span>{money(slot.price_paise)}</span>
+      {active && <motion.i layoutId="slot-select" transition={{ duration: 0.17 }} />}
+    </motion.button>
+  )
+}
+export function Summary({
+  venue,
+  court,
+  slot,
+  price,
+}: {
+  venue: Venue
+  court: Court
+  slot: Slot
+  price: number
+}) {
+  return (
+    <div className="summary">
+      <strong>
+        {venue.name} · {court.name}
+      </strong>
+      <p>{local(slot.start, venue.timezone, 'EEE, d MMM yyyy')}</p>
+      <p>
+        {local(slot.start, venue.timezone)} – {local(slot.end, venue.timezone)} ·{' '}
+        {court.slot_minutes} min
+      </p>
+      <p className="muted">{venue.timezone}</p>
+      <div className="row spread">
+        <span>Total</span>
+        <strong>{money(price)}</strong>
+      </div>
+    </div>
+  )
+}
+const periods = [
+  ['Morning', Sunrise],
+  ['Afternoon', Sun],
+  ['Evening', Moon],
+] as const
+function AvailabilityGrid({
+  venue,
+  court,
+  date,
+  initial,
+}: {
+  venue: Venue
+  court: Court
+  date: string
+  initial: string | null
+}) {
+  const now = useClock(10000)
+  const navigate = useNavigate()
+  const location = useLocation()
+  const user = useSession().data!
+  const [start, choose] = useState(initial)
+  const [notice, setNotice] = useState<string | undefined>(location.state?.notice)
+  const availability = useQuery(grid(court.id, date))
+  const slots = availability.data?.slots ?? []
+  const selected = slots.find((s) => s.start === start && free(s, now))
+  const area = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!selected || !matchMedia('(max-width: 920px)').matches) return
+    const button = area.current?.querySelector<HTMLButtonElement>('.slot[aria-pressed=true]')
+    button?.scrollIntoView({ block: 'nearest' })
+  }, [selected])
+  // Switching days or courts remounts this grid while the reservation can still be in flight.
+  const mutationKey = ['hold', user.id]
+  const reserving = useIsMutating({ mutationKey }) > 0
+  const hold = useMutation({
+    mutationKey,
+    mutationFn: async (slot: Slot) => {
+      const result = await api.hold({ court_id: court.id, start: slot.start, end: slot.end })
+      storeReceipt(user.id, {
+        ...result,
+        court,
+        slot,
+        date,
+        venue,
+        personal: user.role === 'user',
+        key: crypto.randomUUID(),
+        back: location.pathname + location.search,
+      })
+      return result
+    },
+    onSuccess: changed,
+    onError: (error) => {
+      if (error instanceof Problem && error.taken) {
+        choose(null)
+        setNotice(
+          error.message === 'Slot is held'
+            ? 'Someone is holding this slot. Here are the next available times.'
+            : taken,
+        )
+        changed()
+      }
+    },
+  })
+  const deadline = Number(localStorage.getItem(base + '.cooldown.' + user.id))
+  const issue = deadline > Date.now() ? new Problem(429, 'Too many requests', deadline) : hold.error
+  const wait = useWait(issue)
+  const saved = receipt(user.id)
+  const pending = saved && (saved.pending || Date.parse(saved.expires_at) > now)
+  const zone = venue.timezone
+  const offset = changesOffset(date, zone)
+  const conflict =
+    notice ||
+    (start && !selected && availability.isSuccess
+      ? 'This time is no longer available. Please select another slot.'
+      : '')
+  const pick = (s: Slot) => {
+    if (!reserving) {
+      choose(s.start)
+      setNotice(undefined)
+      if (!wait) hold.reset()
+    }
+  }
+  return (
+    <div ref={area} className="slotlayout">
+      <section className="stack">
+        <div className="row spread">
+          <p className="muted">
+            {court.sport} · {court.opens_at.slice(0, 5)} – {court.closes_at.slice(0, 5)} ·{' '}
+            {court.slot_minutes} min · {zone}
+          </p>
+          <button
+            className="icon"
+            aria-label="Refresh availability"
+            disabled={availability.isFetching}
+            onClick={() => availability.refetch()}
+          >
+            <RefreshCw />
+          </button>
+        </div>
+        {availability.isPending && <Loading />}
+        {availability.error && (
+          <ErrorState error={availability.error} retry={() => availability.refetch()} />
+        )}
+        {conflict && (
+          <Alert>
+            <p>{conflict}</p>
+            <div className="row">
+              {availability.isSuccess &&
+                !availability.isFetching &&
+                slots
+                  .filter((s) => free(s, now))
+                  .slice(0, 3)
+                  .map((s) => (
+                    <Button key={s.start} variant="outline" onClick={() => pick(s)}>
+                      {local(s.start, zone)}
+                    </Button>
+                  ))}
+            </div>
+          </Alert>
+        )}
+        {availability.isSuccess && !slots.some((s) => free(s, now)) && (
+          <Blank title="No free times left">Try another date or court.</Blank>
+        )}
+        {periods.map(([name, Icon], i) => {
+          const group = slots.filter((s) => {
+            const h = Number(local(s.start, zone, 'H'))
+            return (h < 12 ? 0 : h < 17 ? 1 : 2) === i
+          })
+          return group.length ? (
+            <section key={name}>
+              <h3 className="row">
+                <Icon />
+                {name}
+              </h3>
+              <div className="slots">
+                {group.map((slot) => (
+                  <SlotButton
+                    key={slot.start}
+                    slot={slot}
+                    zone={zone}
+                    active={selected === slot}
+                    pick={() => pick(slot)}
+                    now={now}
+                    offset={offset}
+                  />
+                ))}
+              </div>
+            </section>
+          ) : null
+        })}
+      </section>
+      <aside className="panel stack bookingbar" data-chosen={!!selected || !!pending || reserving}>
+        <h3>Booking summary</h3>
+        {pending ? (
+          <Button asChild>
+            <Link to="/hold">Resume reservation</Link>
+          </Button>
+        ) : (
+          <>
+            {selected ? (
+              <Summary venue={venue} court={court} slot={selected} price={selected.price_paise} />
+            ) : (
+              <p className="muted">Select an available time to see your booking details.</p>
+            )}
+            {issue &&
+              !(issue instanceof Problem && (issue.taken || (issue.status === 429 && !wait))) && (
+                <ErrorState error={issue} />
+              )}
+            <Button
+              disabled={!selected || reserving || !!wait || !!availability.error}
+              onClick={() => {
+                if (selected && !cache.isMutating({ mutationKey }))
+                  hold.mutate(selected, { onSuccess: () => navigate('/hold') })
+              }}
+            >
+              <LockKeyhole data-icon="inline-start" />
+              {reserving ? 'Reserving…' : 'Hold Slot'}
+            </Button>
+            <p className="muted">Reserve for up to 5 minutes. Confirm to finish booking.</p>
+          </>
+        )}
+      </aside>
+    </div>
+  )
+}
+export function CourtPicker({ venue }: { venue: Venue }) {
+  const [params, setParams] = useSearchParams()
+  const today = day(venue.timezone)
+  const date = validDate(params.get('date'), today)
+  const court = venue.courts.find((c) => c.id === Number(params.get('court'))) ?? venue.courts[0]
+  const change = (d: string, id: number) =>
+    setParams({ date: d, court: String(id) }, { replace: true })
+  if (!court) return <Blank title="No courts listed" />
+  return (
+    <>
+      <DateStrip value={date} select={(d) => change(d, court.id)} today={today} />
+      <ToggleGroup
+        type="single"
+        value={String(court.id)}
+        aria-label="Court"
+        onValueChange={(v) => {
+          if (v) change(date, Number(v))
+        }}
+      >
+        {venue.courts.map((c) => (
+          <ToggleGroupItem key={c.id} value={String(c.id)}>
+            {c.name}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+      <AvailabilityGrid
+        key={court.id + date}
+        venue={venue}
+        court={court}
+        date={date}
+        initial={params.get('start')}
+      />
+    </>
+  )
+}
+export default function Slots() {
+  const id = Number(useParams().id)
+  const { data: v, error, refetch } = useVenue(id)
+  return (
+    <div className="page stack">
+      <Link className="row" to="/venues">
+        <ArrowLeft />
+        Explore Venues
+      </Link>
+      {!Number.isInteger(id) || id <= 0 ? (
+        <Blank title="Venue not found" />
+      ) : error ? (
+        <ErrorState error={error} retry={() => refetch()} />
+      ) : !v ? (
+        <Loading />
+      ) : (
+        <>
+          <div className="venuehead">
+            {photo(v)}
+            <div className="stack">
+              <h1>{v.name}</h1>
+              <p className="row">
+                <MapPin />
+                {v.address}
+              </p>
+            </div>
+          </div>
+          <CourtPicker venue={v} />
+        </>
+      )}
+    </div>
+  )
+}

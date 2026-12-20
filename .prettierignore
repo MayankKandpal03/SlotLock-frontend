@@ -1,0 +1,8 @@
+node_modules
+dist
+test-results
+playwright-report
+src/types/api.ts
+public
+openapi.json
+package-lock.json

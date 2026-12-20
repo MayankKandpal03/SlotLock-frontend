@@ -1,0 +1,294 @@
+.dashboard {
+  display: flex;
+  align-items: start;
+  --rail: clamp(240px, 19vw, 300px);
+}
+.sidebar {
+  width: var(--rail);
+  height: 100dvh;
+  position: sticky;
+  top: 0;
+  background: var(--ink);
+  color: white;
+  flex-shrink: 0;
+  padding: 16px;
+  overflow: auto;
+}
+.sidebar .brand {
+  font-size: 1.25rem;
+}
+.sidebar .brand img {
+  width: 1.8em;
+}
+.sidebar .row {
+  gap: 4px;
+  flex-wrap: nowrap;
+}
+.sidebar.small {
+  width: 80px;
+}
+.small .brand,
+.small nav span {
+  display: none;
+}
+.dashnav {
+  display: grid;
+  gap: 6px;
+}
+.sidebar .dashnav {
+  margin-top: 40px;
+}
+.dashnav a {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  min-height: 48px;
+  padding: 12px 14px;
+  font-size: 0.94rem;
+  font-weight: 550;
+  border-radius: 9px;
+}
+.dashnav a:hover {
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+.dashnav .active,
+.dashnav .active:hover {
+  background: var(--lime);
+  color: var(--ink);
+  font-weight: 650;
+}
+.work {
+  flex: 1;
+}
+.worktop {
+  padding: 12px 4%;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.person {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.workbody {
+  margin: auto;
+  max-width: 1450px;
+  padding: 36px 4% 80px;
+  gap: 26px;
+}
+.work h1 {
+  font-size: clamp(1.85rem, 3vw, 2.55rem);
+}
+.work h2 {
+  font-size: 1.45rem;
+  letter-spacing: -0.035em;
+}
+.setup {
+  display: grid;
+  grid-template-columns: 1fr minmax(320px, 48%);
+  gap: 5%;
+  align-items: start;
+}
+.record {
+  padding: 15px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  gap: 5px;
+}
+.record[aria-pressed='true'] {
+  border-color: var(--success);
+  color: var(--success);
+}
+.profile {
+  max-width: 600px;
+}
+.hours {
+  grid-template-columns: repeat(2, 1fr);
+}
+.danger {
+  color: var(--danger);
+}
+#yaml {
+  background: var(--bg);
+  font:
+    0.9rem/1.55 ui-monospace,
+    monospace;
+  resize: vertical;
+  tab-size: 2;
+}
+.calendar {
+  padding: 16px;
+}
+.caldate {
+  gap: 4px;
+}
+.legend span,
+.blocktime {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.875rem;
+}
+.legend svg {
+  width: 16px;
+  height: 16px;
+}
+.schedule {
+  position: relative;
+  max-height: 67vh;
+  overflow: auto;
+  scrollbar-width: thin;
+  border-top: 1px solid var(--line);
+}
+.schedule table {
+  border-collapse: separate;
+  border-spacing: 5px;
+  width: 100%;
+  font-size: 0.94rem;
+  font-weight: 600;
+  table-layout: fixed;
+}
+.schedule th {
+  position: sticky;
+  left: 0;
+  background: var(--surface);
+  text-align: left;
+  padding: 12px 6px;
+  z-index: 2;
+}
+.schedule thead th {
+  top: 0;
+  z-index: 3;
+  min-width: 145px;
+}
+.schedule thead th:first-child {
+  width: 96px;
+  z-index: 4;
+}
+.schedule:has(th:nth-child(5)) table {
+  table-layout: auto;
+}
+.schedule th span,
+.blocktime span {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 450;
+  color: var(--muted);
+}
+.schedule tr[aria-current] th,
+.schedule tr[aria-current] td {
+  border-top: 2px solid var(--success);
+}
+.schedule tr[aria-current] th span {
+  color: var(--success);
+  font-weight: 700;
+}
+.blocktime {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
+  min-height: 64px;
+  border-radius: 8px;
+  padding: 10px 14px;
+  background: var(--bg);
+  text-align: left;
+}
+.blocktime:enabled:hover {
+  box-shadow: inset 0 0 0 1px var(--success);
+}
+.blocktime[data-state='Expired'] {
+  color: var(--disabled);
+  font-weight: 400;
+}
+.blocktime[data-state='Available'] {
+  color: var(--success);
+}
+.blocktime[data-state='Held'] {
+  background: color-mix(in srgb, var(--warning) 14%, var(--surface));
+  color: var(--warning);
+}
+.blocktime[data-state='Booked'] {
+  background: color-mix(in srgb, var(--success) 14%, var(--surface));
+  border-left: 3px solid var(--success);
+}
+.blocktime[data-source='call'] {
+  background: color-mix(in srgb, var(--info) 14%, var(--surface));
+  border-color: var(--info);
+}
+.blocktime[data-source='walkin'] {
+  background: color-mix(in srgb, var(--warning) 14%, var(--surface));
+  border-color: var(--warning);
+}
+.blocktime span {
+  color: inherit;
+}
+@media (max-width: 1100px) {
+  .setup {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+  .sidebar {
+    width: 224px;
+    padding: 12px;
+  }
+  .work .slotlayout {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 940px) {
+  .sidebar {
+    display: none;
+  }
+  .workbody {
+    padding-top: 22px;
+  }
+  .worktop {
+    padding: 8px 3%;
+    gap: 6px;
+  }
+  .worktop > .row {
+    gap: 5px;
+  }
+  .person {
+    max-width: 88px;
+    font-size: 0.875rem;
+  }
+}
+@media (max-width: 600px) {
+  .calendar {
+    padding: 10px;
+  }
+  .caldate [data-slot='button'] {
+    display: none;
+  }
+  .worktop {
+    font-size: 0.89rem;
+  }
+  .legend {
+    gap: 8px;
+  }
+  .schedule thead th:first-child {
+    width: 78px;
+  }
+  .schedule table {
+    font-size: 0.875rem;
+  }
+  .schedule th {
+    padding: 8px 0;
+  }
+  .worktop .person {
+    max-width: 60px;
+  }
+  .caldate input[type='date'] {
+    padding: 5px;
+  }
+  .dashnav {
+    gap: 0;
+  }
+  .dashnav a {
+    min-height: 44px;
+  }
+}
