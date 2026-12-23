@@ -66,6 +66,15 @@ input[type='date']:not(.datebox input) {
   font-size: 1.1rem;
   letter-spacing: -0.03em;
 }
+/* Only dim the previous times when a court or date change takes a moment. */
+.slotlayout section[inert] {
+  animation: pending-times 150ms ease-out 180ms forwards;
+}
+@keyframes pending-times {
+  to {
+    opacity: 0.45;
+  }
+}
 .slots {
   display: grid;
   gap: 10px;

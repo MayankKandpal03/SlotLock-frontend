@@ -438,3 +438,42 @@ test('can select system, dark and light on a dark device', async ({ page }) => {
     )
   }
 })
+
+test('changing day or court keeps the time grid steady and clears the old selection', async ({
+  page,
+}) => {
+  await page.goto('/venues/1?date=2035-01-01')
+  await login(page)
+  const layout = page.locator('.slotlayout')
+  const refresh = page.getByRole('button', { name: 'Refresh availability' })
+  const hold = page.getByRole('button', { name: 'Hold Slot' })
+  const available = page.getByRole('button', { name: /6:00 AM Available/ })
+  await expect(available).toBeEnabled()
+  await page.evaluate(() => {
+    const fetch = window.fetch
+    window.fetch = async (input, options) => {
+      if (String(input).includes('/availability?'))
+        await new Promise<void>((resolve) =>
+          window.addEventListener('release-grid', () => resolve(), { once: true }),
+        )
+      return fetch(input, options)
+    }
+  })
+  for (const change of [
+    page.getByRole('button', { name: 'Next day' }),
+    page.getByText('Turf 2', { exact: true }),
+  ]) {
+    await available.click()
+    await expect(hold).toBeEnabled()
+    const height = await layout.evaluate((el) => el.getBoundingClientRect().height)
+    await change.click()
+    await expect(refresh).toBeDisabled()
+    expect(await layout.evaluate((el) => el.getBoundingClientRect().height)).toBe(height)
+    await expect(hold).toBeDisabled()
+    await expect(available).toHaveCount(0)
+    await page.evaluate(() => window.dispatchEvent(new Event('release-grid')))
+    await expect(refresh).toBeEnabled()
+    await expect(available).toBeEnabled()
+    await expect(hold).toBeDisabled()
+  }
+})

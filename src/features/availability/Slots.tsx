@@ -1,6 +1,12 @@
 import { useState, useEffect, useRef } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { useQuery, useMutation, useIsMutating } from '@tanstack/react-query'
+import {
+  keepPreviousData,
+  useQuery,
+  useMutation,
+  useIsMutating,
+  type UseQueryResult,
+} from '@tanstack/react-query'
 import {
   ArrowLeft,
   Sunrise,
@@ -17,7 +23,16 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Button } from '@/components/ui/button'
 import { Alert } from '@/components/ui/alert'
 import { Blank, Loading, ErrorState } from '@/components/shared/Feedback'
-import { api, base, type Venue, type Slot, type Court, Problem, taken } from '@/lib/api/client'
+import {
+  api,
+  base,
+  type Venue,
+  type Slot,
+  type Court,
+  type Schema,
+  Problem,
+  taken,
+} from '@/lib/api/client'
 import { cache, useVenue, grid, changed } from '@/lib/api/queries'
 import { changesOffset, local, day, money } from '@/lib/utils/time'
 import { useClock, useWait } from '@/hooks/useClock'
@@ -112,11 +127,13 @@ function AvailabilityGrid({
   court,
   date,
   initial,
+  availability,
 }: {
   venue: Venue
   court: Court
   date: string
   initial: string | null
+  availability: UseQueryResult<Schema['Availability']>
 }) {
   const now = useClock(10000)
   const navigate = useNavigate()
@@ -124,9 +141,9 @@ function AvailabilityGrid({
   const user = useSession().data!
   const [start, choose] = useState(initial)
   const [notice, setNotice] = useState<string | undefined>(location.state?.notice)
-  const availability = useQuery(grid(court.id, date))
+  const switching = availability.isPlaceholderData
   const slots = availability.data?.slots ?? []
-  const selected = slots.find((s) => s.start === start && free(s, now))
+  const selected = switching ? undefined : slots.find((s) => s.start === start && free(s, now))
   const area = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!selected || !matchMedia('(max-width: 920px)').matches) return
@@ -178,7 +195,7 @@ function AvailabilityGrid({
       ? 'This time is no longer available. Please select another slot.'
       : '')
   const pick = (s: Slot) => {
-    if (!reserving) {
+    if (!reserving && !switching) {
       choose(s.start)
       setNotice(undefined)
       if (!wait) hold.reset()
@@ -186,7 +203,7 @@ function AvailabilityGrid({
   }
   return (
     <div ref={area} className="slotlayout">
-      <section className="stack">
+      <section className="stack" aria-busy={switching}>
         <div className="row spread">
           <p className="muted">
             {court.sport} · {court.opens_at.slice(0, 5)} – {court.closes_at.slice(0, 5)} ·{' '}
@@ -205,7 +222,12 @@ function AvailabilityGrid({
         {availability.error && (
           <ErrorState error={availability.error} retry={() => availability.refetch()} />
         )}
-        {conflict && (
+        {switching && (
+          <span className="sr-only" role="status">
+            Updating times
+          </span>
+        )}
+        {!switching && conflict && (
           <Alert>
             <p>{conflict}</p>
             <div className="row">
@@ -222,7 +244,7 @@ function AvailabilityGrid({
             </div>
           </Alert>
         )}
-        {availability.isSuccess && !slots.some((s) => free(s, now)) && (
+        {!switching && availability.isSuccess && !slots.some((s) => free(s, now)) && (
           <Blank title="No free times left">Try another date or court.</Blank>
         )}
         {periods.map(([name, Icon], i) => {
@@ -231,7 +253,7 @@ function AvailabilityGrid({
             return (h < 12 ? 0 : h < 17 ? 1 : 2) === i
           })
           return group.length ? (
-            <section key={name}>
+            <section key={name} inert={switching} aria-hidden={switching}>
               <h3 className="row">
                 <Icon />
                 {name}
@@ -292,6 +314,11 @@ export function CourtPicker({ venue }: { venue: Venue }) {
   const today = day(venue.timezone)
   const date = validDate(params.get('date'), today)
   const court = venue.courts.find((c) => c.id === Number(params.get('court'))) ?? venue.courts[0]
+  // Keep the query observer across switches, but reset selection and hold state with the keyed grid.
+  const availability = useQuery({
+    ...grid(court?.id ?? 0, date),
+    placeholderData: keepPreviousData,
+  })
   const change = (d: string, id: number) =>
     setParams({ date: d, court: String(id) }, { replace: true })
   if (!court) return <Blank title="No courts listed" />
@@ -314,6 +341,7 @@ export function CourtPicker({ venue }: { venue: Venue }) {
       </ToggleGroup>
       <AvailabilityGrid
         key={court.id + date}
+        availability={availability}
         venue={venue}
         court={court}
         date={date}
