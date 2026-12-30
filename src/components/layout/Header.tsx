@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Sheet } from '@/components/shared/Feedback'
 import { home, useSession } from '@/features/auth/session'
 import { api, mock } from '@/lib/api/client'
+import { useInvitations } from '@/lib/api/queries'
 import { cn } from '@/lib/utils'
 export function Brand() {
   return (
@@ -67,6 +68,8 @@ export function SignOut() {
 }
 export function Header({ marketing = false }: { marketing?: boolean }) {
   const { data: user } = useSession()
+  const invitations = useInvitations(user?.role === 'user' ? user.id : undefined)
+  const count = invitations.isSuccess ? invitations.data.length : 0
   const [solid, set] = useState(scrollY > 24)
   const [menu, toggle] = useState(false)
   useEffect(() => {
@@ -88,7 +91,15 @@ export function Header({ marketing = false }: { marketing?: boolean }) {
       <>
         <NavLink to="/venues">Explore Venues</NavLink>
         <NavLink to="/bookings">My Bookings</NavLink>
-        <NavLink to="/profile">Profile</NavLink>
+        <NavLink to="/profile">
+          Profile
+          {count > 0 && (
+            <span className="ml-2 bg-limebrand text-ink rounded-md px-2 py-1">
+              {count}
+              <span className="sr-only"> pending staff invitations</span>
+            </span>
+          )}
+        </NavLink>
       </>
     )
   const actions = user ? (

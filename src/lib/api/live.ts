@@ -18,6 +18,7 @@ function invalidate(venue: number, court: number, event?: string) {
     if (key === 'booking')
       return !court || !state.data || (state.data as { court_id: number }).court_id === court
     if (court) return false
+    if (key === 'invitations') return true
     if (key === 'venue' && scope === 'history') return !venue || id === venue
     if (key === 'venue' || key === 'staff' || key === 'closures' || key === 'rules')
       return !venue || id === venue

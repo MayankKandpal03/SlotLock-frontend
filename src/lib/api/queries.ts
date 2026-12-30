@@ -33,6 +33,14 @@ export const grid = (id: number, date: string) => ({
     return Math.max(1000, delay)
   },
 })
+export function useInvitations(userId?: number) {
+  return useQuery({
+    queryKey: ['invitations', userId],
+    enabled: !!userId,
+    queryFn: ({ signal }) => api.invitations(signal),
+    staleTime: 0,
+  })
+}
 export function useActiveHolds(userId: number) {
   return useQuery({
     queryKey: ['holds', userId],

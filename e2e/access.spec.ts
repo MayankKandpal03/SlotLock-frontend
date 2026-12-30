@@ -36,3 +36,34 @@ test('public journey has no automated WCAG violations in light and dark themes',
     }
   }
 })
+
+test('customers can manage multiple staff invitations by keyboard on a phone', async ({ page }) => {
+  await page.goto('/profile')
+  await page.getByRole('button', { name: 'Customer', exact: true }).click()
+  await page.getByRole('button', { name: 'Sign In', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Profile' })).toBeVisible()
+  await page.evaluate(() => {
+    const key = 'slotlock.demo.v1'
+    const db = JSON.parse(localStorage.getItem(key)!)
+    db.members.push(...[1, 2].map((venue_id) => ({ user_id: 1, venue_id, accepted_at: null })))
+    localStorage.setItem(key, JSON.stringify(db))
+  })
+  await page.reload()
+  await expect(page.getByRole('link', { name: /Profile.*2 pending/ })).toBeVisible()
+  await page.setViewportSize({ width: 320, height: 740 })
+  const accept = page.getByRole('button', { name: 'Accept The Turf Club' })
+  await accept.press('Enter')
+  await page.keyboard.press('Escape')
+  await expect(accept).toBeFocused()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+  const audit = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+    .analyze()
+  expect(audit.violations.map((v) => v.id)).toEqual([])
+  await page.getByRole('button', { name: 'Reject Smash Court Arena' }).press('Enter')
+  await expect(page.getByText('Smash Court Arena', { exact: true })).toHaveCount(0)
+  await expect(accept).toBeVisible()
+  await page.reload()
+  await expect(accept).toBeVisible()
+  await expect(page.getByRole('button', { name: /Reject/ })).toHaveCount(1)
+})

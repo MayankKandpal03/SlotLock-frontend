@@ -90,9 +90,12 @@ test('logout clears an unresolved assisted confirmation in both tabs', async ({ 
     window.open('/mark.svg')
   })
   const parked = await away
+  await parked.waitForLoadState()
   const stored = (tab: Page) => tab.evaluate(() => JSON.stringify(sessionStorage))
   for (const tab of [page, sibling, parked]) expect(await stored(tab)).toContain('9876543210')
   await sibling.getByRole('button', { name: 'Sign out' }).click()
+  await expect(sibling).toHaveURL('/')
+  await expect(page).toHaveURL(/\/login/)
   for (const tab of [page, sibling]) {
     await expect.poll(() => stored(tab)).not.toMatch(/Test Visitor|9876543210/)
   }
@@ -108,6 +111,74 @@ test('logout clears an unresolved assisted confirmation in both tabs', async ({ 
   await parked.close()
 })
 
+test('late invitation reads cannot undo withdrawal or follow a customer across accounts', async ({
+  page,
+  browser,
+  request,
+}) => {
+  const owner = await browser.newPage({ baseURL: process.env.APP_URL })
+  await register(owner, 'inviteowner', true)
+  const created = owner.waitForResponse((r) => r.url() === api + '/venues' && r.status() === 201)
+  await setupVenue(owner)
+  const response = await created
+  const headers = { Authorization: (await response.request().allHeaders()).authorization }
+  const staff = api + '/venues/' + (await response.json()).id + '/staff'
+  await owner.close()
+  await register(page, 'invited')
+  await page.goto('/profile')
+  const user_id = Number((await page.getByText(/User ID #/).innerText()).split('#')[1])
+  const invite = async () => {
+    expect((await request.post(staff, { headers, data: { user_id } })).status()).toBe(201)
+  }
+  const withdraw = async () => {
+    expect((await request.delete(staff + '/' + user_id, { headers })).status()).toBe(204)
+  }
+  const join = page.getByRole('button', { name: 'Accept Lakeside' })
+  const empty = page.getByText('No pending invitations.')
+  await invite()
+  await join.click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await withdraw()
+  await expect(empty).toBeVisible()
+  await invite()
+  await expect(join).toBeVisible()
+  await expect(page.getByRole('dialog')).toBeHidden()
+  for (const changeAccount of [false, true]) {
+    const gate = deferred()
+    const reading = deferred()
+    await page.route(
+      api + '/venues/staff/invitations',
+      async (route) => {
+        const response = await route.fetch()
+        reading.resolve()
+        await gate.promise
+        await route.fulfill({ response })
+      },
+      { times: 1 },
+    )
+    await page.reload()
+    try {
+      await reading.promise
+      if (changeAccount) {
+        await page.getByRole('button', { name: 'Sign out' }).click()
+        await expect(page).toHaveURL('/')
+        await register(page, 'uninvited')
+        await page.getByRole('link', { name: 'Profile' }).click()
+      } else {
+        await withdraw()
+      }
+      await expect(empty).toBeVisible()
+    } finally {
+      gate.resolve()
+    }
+    await expect(join).toBeHidden()
+    if (!changeAccount) {
+      await invite()
+      await expect(join).toBeVisible()
+    }
+  }
+})
+
 test('an owner publishes rules and assigns a receptionist who books and cancels by phone', async ({
   page,
   browser,
@@ -120,7 +191,6 @@ test('an owner publishes rules and assigns a receptionist who books and cancels 
   )
   await setupVenue(page)
   const response = await created
-  const venueId = (await response.json()).id
   const headers = { Authorization: (await response.request().allHeaders()).authorization }
   const personal = await request.post(api + '/venues', {
     headers,
@@ -163,8 +233,18 @@ test('an owner publishes rules and assigns a receptionist who books and cancels 
     await page.getByLabel('Existing user ID').fill(id)
     await page.getByRole('button', { name: 'Invite staff' }).click()
     await expect(page.getByText(/Invitation pending/)).toBeVisible()
-    await desk.getByLabel('Venue ID').fill(String(venueId))
-    await desk.getByRole('button', { name: 'Review venue' }).click()
+    await desk.getByRole('button', { name: 'Reject Lakeside' }).click()
+    await expect(desk.getByText('No pending invitations.')).toBeVisible()
+    await expect(page.getByText('No staff or outstanding invitations.')).toBeVisible()
+    await page.getByLabel('Existing user ID').fill(id)
+    await page.getByRole('button', { name: 'Invite staff' }).click()
+    await desk.getByRole('button', { name: 'Accept Lakeside' }).click()
+    // The role change can arrive on the stream even if the write reply gets lost.
+    await desk.route('**/staff/accept', async (route) => {
+      const accepted = await route.fetch()
+      expect(accepted.status()).toBe(200)
+      await route.abort()
+    })
     await desk.getByRole('button', { name: 'Accept invitation' }).click()
     await expect(desk.getByRole('heading', { name: 'Lakeside' })).toBeVisible()
     await desk.goto('/hold')
@@ -440,8 +520,7 @@ test('holds, releases, confirmations and cancellations reach three other signed-
     await page.getByLabel('Existing user ID').fill(staffId)
     await page.getByRole('button', { name: 'Invite staff' }).click()
     await expect(page.getByText(/Invitation pending/).first()).toBeVisible()
-    await staff.getByLabel('Venue ID').fill(String(venueId))
-    await staff.getByRole('button', { name: 'Review venue' }).click()
+    await staff.getByRole('button', { name: 'Accept Lakeside' }).click()
     await staff.getByRole('button', { name: 'Accept invitation' }).click()
     await expect(staff.getByRole('heading', { name: 'Lakeside' })).toBeVisible()
     await register(customer, 'livecustomer')

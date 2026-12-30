@@ -225,6 +225,9 @@ export const api = {
     send<Schema['StaffResponse']>(venuePath(id) + '/staff', { body: { user_id } }),
   accept: (id: number) =>
     send<Schema['StaffResponse']>(venuePath(id) + '/staff/accept', { method: 'POST' }),
+  invitations: (signal: AbortSignal) =>
+    send<Schema['StaffInvitation'][]>('/venues/staff/invitations', { signal }),
+  reject: (id: number) => send<void>(venuePath(id) + '/staff/reject', { method: 'POST' }),
   remove: (id: number, user: number) =>
     send<void>(venuePath(id) + '/staff/' + user, { method: 'DELETE' }),
   rules: (id: number, signal: AbortSignal, version?: number) =>

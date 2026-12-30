@@ -145,9 +145,7 @@ export function Staff({ v }: { v: Venue }) {
       return (
         'Invitation pending for user #' +
         invite.user_id +
-        '. Ask them to accept venue #' +
-        invite.venue_id +
-        ' in Profile.'
+        '. They can respond in Profile under Staff invitations.'
       )
     },
     onSuccess: (s) => {

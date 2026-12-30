@@ -150,6 +150,18 @@ async function respond(request: Request) {
     db.venues.unshift({ ...result, courts: [] })
     return commit(ok(result, 201))
   }
+  if (path === '/venues/staff/invitations' && request.method === 'GET') {
+    if (account.role !== 'user') return denied()
+    const pending = new Set(
+      db.members.filter((m) => m.user_id === account.id && !m.accepted_at).map((m) => m.venue_id),
+    )
+    return ok(
+      db.venues
+        .filter((v) => pending.has(v.id) && !db.archivedVenues?.includes(v.id))
+        .map(({ id, name, address }) => ({ venue_id: id, name, address }))
+        .sort((a, b) => a.name.localeCompare(b.name) || a.venue_id - b.venue_id),
+    )
+  }
   if (resource === 'venues') {
     const venue = db.venues.find((v) => v.id === id)
     if (!venue) return missing()
@@ -192,9 +204,14 @@ async function respond(request: Request) {
       return commit(empty())
     }
     if (!action) return ok({ ...venue, courts })
-    if (action === 'staff' && child === 'accept') {
+    if (post && action === 'staff' && (child === 'accept' || child === 'reject')) {
+      if (account.role !== 'user') return denied()
       const m = db.members.find((m) => m.user_id === account.id && m.venue_id === id)
-      if (!m || account.role !== 'user') return missing()
+      if (!m || m.accepted_at) return missing()
+      if (child === 'reject') {
+        db.members = db.members.filter((member) => member !== m)
+        return commit(empty())
+      }
       account.role = 'staff'
       m.accepted_at = now()
       return commit(ok(m))

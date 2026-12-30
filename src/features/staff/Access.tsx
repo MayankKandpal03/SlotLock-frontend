@@ -1,8 +1,9 @@
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { useQuery, useMutation } from '@tanstack/react-query'
+import { toast } from 'sonner'
 import { useNavigate } from 'react-router-dom'
 import { api, base, mock, Problem, type User, type Venue } from '@/lib/api/client'
-import { useVenue } from '@/lib/api/queries'
+import { cache, useInvitations, useVenue } from '@/lib/api/queries'
 import { roles } from '@/lib/utils/time'
 import { useSession, signedIn } from '@/features/auth/session'
 import { Button } from '@/components/ui/button'
@@ -45,7 +46,7 @@ export function StaffVenue({ user, children }: { user: User; children: (v: Venue
         }}
       >
         <h2>Open assigned venue</h2>
-        <p>Use the venue ID from your invitation. Only your accepted assignment can be opened.</p>
+        <p>Ask your venue owner for the venue ID. Only your accepted assignment can be opened.</p>
         <TextField label="Venue ID" name="venue" min={1} max={2147483647} type="number" required />
         {check.error && <ErrorState error={check.error} />}
         <Button>Check access</Button>
@@ -55,22 +56,99 @@ export function StaffVenue({ user, children }: { user: User; children: (v: Venue
   if (!venue.data || !check.isSuccess) return <Loading />
   return children(venue.data)
 }
-export default function Profile() {
-  const user = useSession().data!
-  const [id, set] = useState(0)
-  const v = useVenue(id)
+function Invitations({ user }: { user: User }) {
+  const list = useInvitations(user.id)
+  const [selected, setSelected] = useState<number>()
+  const current = list.data?.find((v) => v.venue_id === selected)
+  if (selected !== undefined && !current && list.isSuccess) setSelected(undefined)
+  const heading = useRef<HTMLHeadingElement>(null)
   const navigate = useNavigate()
-  const join = useMutation({
-    mutationFn: async () => {
-      await api.accept(id)
+  const answer = useMutation({
+    mutationFn: async ({ id, accept }: { id: number; accept: boolean }) => {
+      if (!accept) return api.reject(id)
+      // A committed role change can reach StaffVenue before the POST returns.
       localStorage.setItem(assigned(user), String(id))
+      await api.accept(id)
       return api.me()
     },
-    onSuccess: (account) => {
-      signedIn(account)
-      navigate('/staff', { replace: true })
+    onSuccess: async (account) => {
+      if (account) {
+        signedIn(account)
+        navigate('/staff', { replace: true })
+      } else {
+        await list.refetch()
+        heading.current?.focus()
+        toast.success('Invitation rejected')
+      }
+    },
+    onError: async () => {
+      setSelected(undefined)
+      await cache.invalidateQueries({ queryKey: ['session'] })
+      await list.refetch()
     },
   })
+  return (
+    <section className="stack panel">
+      <h2 ref={heading} tabIndex={-1}>
+        Staff invitations
+      </h2>
+      {list.isPending && <Loading />}
+      <ErrorState error={list.error} retry={() => list.refetch()} />
+      <ErrorState error={answer.error} />
+      {list.isSuccess && !list.data.length && <p className="muted">No pending invitations.</p>}
+      {list.isSuccess &&
+        list.data.map(({ venue_id: id, name, address }) => (
+          <article key={id} className="record row spread" aria-label={name}>
+            <div>
+              <h3>{name}</h3>
+              <p className="muted">{address}</p>
+              <p className="muted">Venue #{id}</p>
+            </div>
+            <div className="row">
+              <Button
+                disabled={answer.isPending}
+                aria-label={'Accept ' + name}
+                onClick={() => {
+                  answer.reset()
+                  setSelected(id)
+                }}
+              >
+                Accept
+              </Button>
+              <Button
+                disabled={answer.isPending}
+                variant="outline"
+                aria-label={'Reject ' + name}
+                onClick={() => answer.mutate({ id, accept: false })}
+              >
+                Reject
+              </Button>
+            </div>
+          </article>
+        ))}
+      {current && list.isSuccess && (
+        <Sheet
+          title="Join as staff?"
+          description="Accepting changes this customer account to a staff account for this venue."
+          close={() => {
+            if (!answer.isPending) setSelected(undefined)
+          }}
+        >
+          <strong>{current.name}</strong>
+          <p>{current.address}</p>
+          <Button
+            disabled={answer.isPending}
+            onClick={() => answer.mutate({ id: current.venue_id, accept: true })}
+          >
+            Accept invitation
+          </Button>
+        </Sheet>
+      )}
+    </section>
+  )
+}
+export default function Profile() {
+  const user = useSession().data!
   return (
     <div className="stack profile">
       <h1>Profile</h1>
@@ -81,50 +159,7 @@ export default function Profile() {
           {roles[user.role]} · User ID #{user.id}
         </p>
       </section>
-      {user.role === 'user' && (
-        <form
-          className="stack panel"
-          onSubmit={(e) => {
-            e.preventDefault()
-            join.reset()
-            set(Number(new FormData(e.currentTarget).get('venue')))
-          }}
-        >
-          <h2>Staff invitation</h2>
-          <p>Enter the venue ID shared by the owner to review your invitation.</p>
-          <TextField
-            name="venue"
-            label="Venue ID"
-            type="number"
-            min={1}
-            max={2147483647}
-            required
-          />
-          <Button>Review venue</Button>
-          {!!id && (
-            <Sheet
-              title="Join as staff?"
-              description="Accepting changes this customer account to a staff account for this venue."
-              close={() => set(0)}
-            >
-              {v.error ? (
-                <ErrorState error={v.error} />
-              ) : v.data ? (
-                <>
-                  <strong>{v.data.name}</strong>
-                  <p>{v.data.address}</p>
-                  {join.error && <ErrorState error={join.error} />}
-                  <Button disabled={join.isPending} onClick={() => join.mutate()}>
-                    Accept invitation
-                  </Button>
-                </>
-              ) : (
-                <Loading />
-              )}
-            </Sheet>
-          )}
-        </form>
-      )}
+      {user.role === 'user' && <Invitations user={user} />}
     </div>
   )
 }
