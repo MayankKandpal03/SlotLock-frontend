@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   keepPreviousData,
@@ -33,12 +33,13 @@ import {
   Problem,
   taken,
 } from '@/lib/api/client'
-import { cache, useVenue, grid, changed } from '@/lib/api/queries'
+import { cache, useVenue, grid, changed, useActiveHolds } from '@/lib/api/queries'
 import { changesOffset, local, day, money } from '@/lib/utils/time'
 import { useClock, useWait } from '@/hooks/useClock'
 import { useSession } from '@/features/auth/session'
 import { photo } from '@/features/venues/Search'
 import { receipt, storeReceipt } from '@/features/holds/receipt'
+import { Resume } from '@/features/holds/Reservations'
 import { DateStrip, validDate } from './DateStrip'
 export const free = (slot: Slot, now: number) =>
   slot.status === 'FREE' && Date.parse(slot.start) > now
@@ -64,9 +65,11 @@ export function SlotButton({
       ? 'Expired'
       : slot.status === 'FREE'
         ? 'Available'
-        : slot.status === 'BOOKED'
-          ? 'Booked'
-          : 'Held'
+        : slot.status === 'CLOSED'
+          ? 'Closed'
+          : slot.status === 'BOOKED'
+            ? 'Booked'
+            : 'Held'
   const Icon = active ? Check : slot.status === 'BOOKED' ? LockKeyhole : Clock
   return (
     <motion.button
@@ -109,7 +112,7 @@ export function Summary({
         {local(slot.start, venue.timezone)} – {local(slot.end, venue.timezone)} ·{' '}
         {court.slot_minutes} min
       </p>
-      <p className="muted">{venue.timezone}</p>
+      <p className="muted">IST</p>
       <div className="row spread">
         <span>Total</span>
         <strong>{money(price)}</strong>
@@ -141,21 +144,20 @@ function AvailabilityGrid({
   const user = useSession().data!
   const [start, choose] = useState(initial)
   const [notice, setNotice] = useState<string | undefined>(location.state?.notice)
-  const switching = availability.isPlaceholderData
+  const switching =
+    availability.isPlaceholderData ||
+    (!!availability.data &&
+      (availability.data.court_id !== court.id || availability.data.date !== date))
   const slots = availability.data?.slots ?? []
   const selected = switching ? undefined : slots.find((s) => s.start === start && free(s, now))
-  const area = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!selected || !matchMedia('(max-width: 920px)').matches) return
-    const button = area.current?.querySelector<HTMLButtonElement>('.slot[aria-pressed=true]')
-    button?.scrollIntoView({ block: 'nearest' })
-  }, [selected])
   // Switching days or courts remounts this grid while the reservation can still be in flight.
   const mutationKey = ['hold', user.id]
   const reserving = useIsMutating({ mutationKey }) > 0
   const hold = useMutation({
     mutationKey,
     mutationFn: async (slot: Slot) => {
+      if (day(venue.timezone, slot.start) !== date)
+        throw new Error('The schedule changed. Refresh availability and select your time again.')
       const result = await api.hold({ court_id: court.id, start: slot.start, end: slot.end })
       storeReceipt(user.id, {
         ...result,
@@ -186,7 +188,16 @@ function AvailabilityGrid({
   const issue = deadline > Date.now() ? new Problem(429, 'Too many requests', deadline) : hold.error
   const wait = useWait(issue)
   const saved = receipt(user.id)
-  const pending = saved && (saved.pending || Date.parse(saved.expires_at) > now)
+  const holds = useActiveHolds(user.id)
+  const active = holds.data?.filter((h) => Date.parse(h.expires_at) > now) ?? []
+  const personal = user.role === 'user' && !reserving
+  const pending =
+    saved?.pending ||
+    (personal &&
+      saved &&
+      Date.parse(saved.expires_at) > now &&
+      (!holds.data || active.some((h) => h.hold_id === saved.hold_id)))
+  const resumeOnly = pending || (personal && active.some((h) => h.personal))
   const zone = venue.timezone
   const offset = changesOffset(date, zone)
   const conflict =
@@ -202,15 +213,16 @@ function AvailabilityGrid({
     }
   }
   return (
-    <div ref={area} className="slotlayout">
+    <div className="slotlayout">
       <section className="stack" aria-busy={switching}>
         <div className="row spread">
           <p className="muted">
             {court.sport} · {court.opens_at.slice(0, 5)} – {court.closes_at.slice(0, 5)} ·{' '}
-            {court.slot_minutes} min · {zone}
+            {court.slot_minutes} min · IST
           </p>
           <button
-            className="icon"
+            className="icon refresh"
+            aria-busy={availability.isFetching}
             aria-label="Refresh availability"
             disabled={availability.isFetching}
             onClick={() => availability.refetch()}
@@ -245,7 +257,15 @@ function AvailabilityGrid({
           </Alert>
         )}
         {!switching && availability.isSuccess && !slots.some((s) => free(s, now)) && (
-          <Blank title="No free times left">Try another date or court.</Blank>
+          <Blank
+            title={
+              slots.length && slots.every((s) => s.status === 'CLOSED')
+                ? 'Bookings paused'
+                : 'No free times left'
+            }
+          >
+            Try another date or court.
+          </Blank>
         )}
         {periods.map(([name, Icon], i) => {
           const group = slots.filter((s) => {
@@ -275,13 +295,22 @@ function AvailabilityGrid({
           ) : null
         })}
       </section>
-      <aside className="panel stack bookingbar" data-chosen={!!selected || !!pending || reserving}>
+      <aside
+        className="panel stack bookingbar"
+        data-chosen={!!selected || !!resumeOnly || reserving}
+      >
         <h3>Booking summary</h3>
+        {holds.error && <ErrorState error={holds.error} retry={() => holds.refetch()} />}
         {pending ? (
           <Button asChild>
-            <Link to="/hold">Resume reservation</Link>
+            <Link to="/hold">
+              {saved?.pending ? 'Check pending confirmation' : 'Resume reservation'}
+            </Link>
           </Button>
         ) : (
+          !reserving && active.map((h) => <Resume key={h.hold_id} hold={h} />)
+        )}
+        {!resumeOnly && (
           <>
             {selected ? (
               <Summary venue={venue} court={court} slot={selected} price={selected.price_paise} />

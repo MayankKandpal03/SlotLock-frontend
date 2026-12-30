@@ -6,7 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { toast } from 'sonner'
 import { api, Problem, expired, taken, type Schema } from '@/lib/api/client'
-import { changed } from '@/lib/api/queries'
+import { changed, useActiveHolds } from '@/lib/api/queries'
 import { useClock, useWait } from '@/hooks/useClock'
 import { remaining, channels } from '@/lib/utils/time'
 import { Summary } from '@/features/availability/Slots'
@@ -67,6 +67,7 @@ function Active({ hold, uid }: { hold: Receipt; uid: number }) {
     defaultValues: { channel: 'walkin' },
   })
   const user = useSession().data!
+  const active = useActiveHolds(uid)
   const personal = hold.personal ?? hold.back.startsWith('/venues/')
   const [terminal, stop] = useState('')
   const seconds = remaining(Date.parse(hold.expires_at), useClock())
@@ -83,6 +84,7 @@ function Active({ hold, uid }: { hold: Receipt; uid: number }) {
       navigate('/bookings/' + b.id, { replace: true, state: { confirmed: true, back: hold.back } })
     },
     onError: (e) => {
+      if (receipt(uid)?.key !== hold.key) return
       if (e instanceof Problem) {
         if (e.taken) {
           back(taken)
@@ -121,19 +123,35 @@ function Active({ hold, uid }: { hold: Receipt; uid: number }) {
   const error = confirm.error || release.error
   const wait = useWait(error)
   const busy = !!wait || confirm.isPending || release.isPending || releasing
+  const { refetch } = active
+  const resolved =
+    active.isFetchedAfterMount &&
+    active.isSuccess &&
+    !active.isFetching &&
+    !active.data.some((h) => h.hold_id === hold.hold_id)
   useEffect(() => {
-    if (!seconds && !pending && !busy) {
+    if (!terminal && !pending && !busy && resolved) {
       storeReceipt(uid, null)
-      changed()
+      stop(seconds ? 'This reservation was released or confirmed elsewhere' : expired)
     }
-  }, [seconds, pending, busy, uid])
+  }, [resolved, seconds, pending, busy, uid, terminal])
+  const checking = !seconds && !pending && !busy && !terminal
+  useEffect(() => {
+    if (checking) void refetch()
+  }, [checking, refetch])
   function submit(body: Schema['ConfirmRequest']) {
     if (busy || (!pending && !seconds)) return
     setPending(body)
     storeReceipt(uid, { ...hold, pending: body })
     confirm.mutate(body)
   }
-  if (terminal)
+  if (checking)
+    return active.error ? (
+      <ErrorState error={active.error} retry={() => refetch()} />
+    ) : (
+      <p role="status">Checking reservation…</p>
+    )
+  if (terminal && terminal !== expired)
     return (
       <div className="panel stack receipt">
         <h1>Check booking status</h1>
@@ -143,11 +161,16 @@ function Active({ hold, uid }: { hold: Receipt; uid: number }) {
             Check bookings
           </Link>
         </Button>
+        <Link className="textlink" replace to={hold.back}>
+          Back to slots
+        </Link>
       </div>
     )
   return (
     <div className="panel stack receipt">
-      <h1>{pending ? 'Check confirmation' : seconds ? 'Slot on hold' : 'Hold expired'}</h1>
+      <h1>
+        {pending ? 'Check confirmation' : terminal === expired ? 'Hold expired' : 'Slot on hold'}
+      </h1>
       <HoldCountdown seconds={seconds} />
       <Summary
         venue={hold.venue}
@@ -155,7 +178,7 @@ function Active({ hold, uid }: { hold: Receipt; uid: number }) {
         slot={hold.slot}
         price={hold.quote.price_paise}
       />
-      {!seconds && !pending ? (
+      {terminal === expired ? (
         <>
           <Alert>{expired}</Alert>
           <Button onClick={() => back(expired)}>Select a slot</Button>

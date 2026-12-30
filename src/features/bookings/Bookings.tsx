@@ -9,6 +9,7 @@ import { useBookings, useVenue, changed } from '@/lib/api/queries'
 import { channels, local, money } from '@/lib/utils/time'
 import { useClock, useWait } from '@/hooks/useClock'
 import { home, useSession } from '@/features/auth/session'
+import { Refresh } from '@/components/shared/Refresh'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -21,7 +22,7 @@ function Status({ b }: { b: Booking }) {
   )
 }
 function BookingRow({ b }: { b: Booking }) {
-  const { data: v } = useVenue(b.venue_id)
+  const { data: v } = useVenue(b.venue_id, true)
   return (
     <motion.li layout initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
       <Link className="bookingrow" to={'/bookings/' + b.id}>
@@ -33,7 +34,7 @@ function BookingRow({ b }: { b: Booking }) {
           <p>
             {v
               ? local(b.start, v.timezone, 'EEE, d MMM yyyy') + ' · ' + local(b.start, v.timezone)
-              : b.start}
+              : local(b.start, 'Asia/Kolkata', 'EEE, d MMM yyyy · h:mm a')}
           </p>
         </div>
         <div>
@@ -49,12 +50,21 @@ function BookingRow({ b }: { b: Booking }) {
     </motion.li>
   )
 }
-export function BookingList({ venue }: { venue?: Venue }) {
-  const [tab, set] = useState(venue ? 'All' : 'Upcoming')
+export function BookingList({
+  venue,
+  management = !!venue,
+}: {
+  venue?: Venue
+  management?: boolean
+}) {
+  const [tab, set] = useState(management ? 'All' : 'Upcoming')
+  const { data: user } = useSession()
   const [date, select] = useState('')
   const now = useClock(30000)
   const filters: Filters = {
+    mine: management ? undefined : true,
     venue_id: venue?.id,
+    period: tab === 'Upcoming' ? 'upcoming' : tab === 'Past' ? 'past' : undefined,
     date: date || undefined,
     status: tab === 'Cancelled' ? 'CANCELLED' : tab === 'All' ? undefined : 'CONFIRMED',
   }
@@ -62,7 +72,6 @@ export function BookingList({ venue }: { venue?: Venue }) {
   const rows = (list.data?.pages.flatMap((p) => p.items) ?? []).filter((b) =>
     tab === 'Upcoming' ? Date.parse(b.end) > now : tab === 'Past' ? Date.parse(b.end) <= now : true,
   )
-  if (tab === 'Upcoming') rows.sort((a, b) => Date.parse(a.start) - Date.parse(b.start))
   return (
     <div className="stack">
       <div className="row spread">
@@ -74,13 +83,13 @@ export function BookingList({ venue }: { venue?: Venue }) {
             if (v) set(v)
           }}
         >
-          {[...(venue ? ['All'] : []), 'Upcoming', 'Past', 'Cancelled'].map((t) => (
+          {[...(management ? ['All'] : []), 'Upcoming', 'Past', 'Cancelled'].map((t) => (
             <ToggleGroupItem key={t} value={t}>
               {t}
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
-        {venue && (
+        {management && (
           <input
             type="date"
             aria-label="Booking date"
@@ -103,8 +112,10 @@ export function BookingList({ venue }: { venue?: Venue }) {
         </ul>
       ) : (
         <Blank title={list.hasNextPage ? 'No matches on these pages' : 'No bookings here'}>
-          {venue ? (
+          {management ? (
             'Change your filters to check another day.'
+          ) : user?.role === 'staff' ? (
+            'Your personal bookings appear here.'
           ) : (
             <Link className="textlink" to="/venues">
               Explore Venues
@@ -120,10 +131,45 @@ export function BookingList({ venue }: { venue?: Venue }) {
     </div>
   )
 }
+export function Upcoming() {
+  const list = useBookings({ mine: true, status: 'CONFIRMED', period: 'upcoming', limit: 3 })
+  const now = useClock(30000)
+  const entries = (list.data?.pages.flatMap((p) => p.items) ?? []).filter(
+    (b) => Date.parse(b.end) > now,
+  )
+
+  return (
+    <section className="customer-summary stack">
+      <div className="row spread">
+        <h2>Upcoming bookings</h2>
+        <Link className="textlink" to="/bookings">
+          View all bookings
+        </Link>
+      </div>
+      {list.error ? (
+        <ErrorState error={list.error} retry={() => list.refetch()} />
+      ) : list.isPending ? (
+        <p>Checking bookings…</p>
+      ) : entries.length ? (
+        <ul>
+          {entries.map((b) => (
+            <BookingRow key={b.id} b={b} />
+          ))}
+        </ul>
+      ) : (
+        <p className="muted">No upcoming bookings. Choose a venue below to get started.</p>
+      )}
+    </section>
+  )
+}
+
 export function Bookings() {
   return (
     <div className="page stack">
-      <h1>My Bookings</h1>
+      <div className="row spread">
+        <h1>My Bookings</h1>
+        <Refresh label="bookings" queries={['bookings', 'booking']} />
+      </div>
       <BookingList />
     </div>
   )
@@ -182,14 +228,14 @@ function Details({ b, v }: { b: Booking; v: Venue }) {
   const user = useSession().data!
   const now = useClock(15000)
   const confirmed = b.status === 'CONFIRMED'
+  const personal = b.user_id === user.id
   const court = v.courts.find((c) => c.id === b.court_id)
   const lines = [
     ['Reference', '#' + b.id],
     ['Venue', v.name],
-    ['Court', court?.name],
+    ['Court', court?.name ?? 'Court #' + b.court_id],
     ['Date', local(b.start, v.timezone, 'EEE, d MMM yyyy')],
     ['Time', local(b.start, v.timezone) + ' – ' + local(b.end, v.timezone)],
-    ['Timezone', v.timezone],
     ['Channel', channels[b.channel]],
     ['Customer', b.customer_name],
     ['Phone', b.customer_phone],
@@ -239,8 +285,8 @@ function Details({ b, v }: { b: Booking; v: Venue }) {
       ) : (
         confirmed && Date.parse(b.start) > now && <Cancel booking={b} />
       )}
-      <Link className="textlink" to={user.role === 'user' ? '/bookings' : home(user)}>
-        {user.role === 'user' ? 'My Bookings' : 'Back to schedule'}
+      <Link className="textlink" to={personal ? '/bookings' : home(user)}>
+        {personal ? 'My Bookings' : 'Back to schedule'}
       </Link>
     </div>
   )
@@ -252,7 +298,7 @@ export default function BookingDetail() {
     queryFn: ({ signal }) => api.booking(id, signal),
     staleTime: 0,
   })
-  const venue = useVenue(booking.data?.venue_id || 0)
+  const venue = useVenue(booking.data?.venue_id || 0, true)
   return (
     <main id="main" className="page">
       {booking.error || venue.error ? (

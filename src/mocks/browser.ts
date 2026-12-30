@@ -117,27 +117,81 @@ async function respond(request: Request) {
   if (path === '/venues') {
     if (!post)
       return page(
-        db.venues.map((v) => ({
-          id: v.id,
-          owner_id: v.owner_id,
-          name: v.name,
-          address: v.address,
-          timezone: v.timezone,
-          created_at: v.created_at,
-        })),
+        db.venues
+          .filter((v) => !db.archivedVenues?.includes(v.id) && (!q.has('mine') || owner(v.id)))
+          .map((v) => ({
+            id: v.id,
+            owner_id: v.owner_id,
+            name: v.name,
+            address: v.address,
+            timezone: v.timezone,
+            created_at: v.created_at,
+          })),
       )
     if (account.role !== 'owner') return denied()
     const body = (await request.json()) as Schema['VenueRequest']
-    if (db.venues.some((v) => owner(v.id) && v.name === body.name && v.address === body.address))
+    if (
+      db.venues.some(
+        (v) =>
+          !db.archivedVenues?.includes(v.id) &&
+          owner(v.id) &&
+          v.name === body.name &&
+          v.address === body.address,
+      )
+    )
       return error(409, 'Venue already exists')
-    const result = { ...body, id: db.venues.length + 1, owner_id: account.id, created_at: now() }
+    const result = {
+      ...body,
+      timezone: 'Asia/Kolkata',
+      id: db.venues.length + 1,
+      owner_id: account.id,
+      created_at: now(),
+    }
     db.venues.unshift({ ...result, courts: [] })
     return commit(ok(result, 201))
   }
   if (resource === 'venues') {
     const venue = db.venues.find((v) => v.id === id)
     if (!venue) return missing()
-    if (!action) return ok(venue)
+    if (
+      !action &&
+      q.get('history') === 'true' &&
+      (manages(id) || db.bookings.some((b) => b.user_id === account.id && b.venue_id === id))
+    )
+      return ok(venue)
+    if (db.archivedVenues?.includes(id)) return missing()
+    const courts = venue.courts.filter((c) => !db.archivedCourts?.includes(c.id))
+    if (request.method === 'DELETE' && (!action || action === 'courts')) {
+      if (!owner(id)) return denied()
+      const targets = courts.filter((c) => !action || c.id === Number(child)).map((c) => c.id)
+      if (action && !targets.length) return missing()
+      if (
+        db.holds.some(
+          (h) => targets.includes(h.court_id) && Date.parse(h.expires_at) > Date.now(),
+        ) ||
+        db.bookings.some(
+          (b) =>
+            targets.includes(b.court_id) &&
+            b.status === 'CONFIRMED' &&
+            Date.parse(b.end) > Date.now(),
+        )
+      )
+        return error(409, 'An active hold or an ongoing or future booking prevents deletion')
+      db.archivedCourts = [...(db.archivedCourts ?? []), ...targets]
+      db.closures = db.closures?.filter(
+        (c) => c.venue_id !== id || (action && !targets.includes(c.court_id ?? 0)),
+      )
+      if (!action) {
+        db.archivedVenues = [...(db.archivedVenues ?? []), id]
+        for (const membership of db.members.filter((m) => m.venue_id === id && m.accepted_at)) {
+          const staff = db.users.find((u) => u.id === membership.user_id)
+          if (staff) staff.role = 'user'
+        }
+        db.members = db.members.filter((m) => m.venue_id !== id)
+      }
+      return commit(empty())
+    }
+    if (!action) return ok({ ...venue, courts })
     if (action === 'staff' && child === 'accept') {
       const m = db.members.find((m) => m.user_id === account.id && m.venue_id === id)
       if (!m || account.role !== 'user') return missing()
@@ -157,15 +211,63 @@ async function respond(request: Request) {
           : error(409, 'Venue has no published pricing rules')
     }
     if (!owner(id)) return denied()
+    if (action === 'closures') {
+      const items = (db.closures ??= [])
+      if (request.method === 'GET')
+        return ok(
+          items.filter((c) => c.venue_id === id && (!c.end || Date.parse(c.end) > Date.now())),
+        )
+      if (request.method === 'DELETE') {
+        if (!items.some((c) => c.venue_id === id && c.id === Number(child))) return missing()
+        db.closures = items.filter((c) => c.venue_id !== id || c.id !== Number(child))
+        return commit(empty())
+      }
+      const body = (await request.json()) as Schema['ClosureRequest']
+      const { court_id = null, start = null, end = null } = body
+      if (start && !('court_id' in body)) return error(422, 'Choose a court or all courts')
+      if (court_id !== null && !courts.some((c) => c.id === court_id)) return missing()
+      const timestamp = (s: string) =>
+        typeof s === 'string' &&
+        /^\d{4}-\d\d-\d\d[Tt ].*(?:Z|[+-]\d\d:?\d\d)$/i.test(s) &&
+        Number(s.slice(0, 4)) >= 2 &&
+        Number(s.slice(0, 4)) <= 9998 &&
+        Number.isFinite(Date.parse(s))
+      if (
+        (start !== null || end !== null) &&
+        (!start ||
+          !end ||
+          !timestamp(start) ||
+          !timestamp(end) ||
+          Date.parse(start) >= Date.parse(end))
+      )
+        return error(422, 'Enter both times with the end after the start')
+      if (end && Date.parse(end) <= Date.now())
+        return error(422, 'Choose an end time in the future')
+      const closure = {
+        id: Math.max(0, ...items.map((c) => c.id)) + 1,
+        venue_id: id,
+        court_id,
+        start,
+        end,
+      }
+      items.push(closure)
+      return commit(ok(closure, 201))
+    }
     if (action === 'courts') {
       const body = (await request.json()) as Schema['CourtRequest']
-      if (venue.courts.some((c) => c.name === body.name))
+      if (courts.some((c) => c.name === body.name))
         return error(409, 'Court name already in use at this venue')
       const result = { ...body, id: db.venues.flatMap((v) => v.courts).length + 1, venue_id: id }
       venue.courts.push(result)
       return commit(ok(result, 201))
     }
     if (action === 'staff') {
+      if (request.method === 'GET')
+        return ok(
+          db.members
+            .filter((m) => m.venue_id === id)
+            .map((m) => ({ ...m, username: db.users.find((u) => u.id === m.user_id)?.username })),
+        )
       const user_id = post
         ? ((await request.json()) as Schema['StaffRequest']).user_id
         : Number(child)
@@ -186,6 +288,8 @@ async function respond(request: Request) {
     }
     if (action === 'rules') {
       const { version, ...body } = readPolicy(await request.text())
+      if (body.pricing.courts?.some((r) => !courts.some((c) => c.id === r.court_id)))
+        return error(422, 'Choose active courts from this venue for pricing')
       const next = 1 + db.rules.filter((r) => r.venue_id === id).length
       if (version && version !== next) return error(409, 'Expected the next rule version')
       const result = {
@@ -199,11 +303,21 @@ async function respond(request: Request) {
       return commit(ok(result, 201))
     }
   }
+  if (path === '/holds' && request.method === 'GET')
+    return ok(
+      db.holds
+        .filter((h) => h.user === account.id && Date.parse(h.expires_at) > Date.now())
+        .map((h) => ({
+          ...h,
+          venue_id: db.venues.find((v) => v.courts.some((c) => c.id === h.court_id))!.id,
+        })),
+    )
   if (resource === 'courts' || path === '/holds') {
     const body = post ? ((await request.json()) as Schema['HoldRequest']) : null
     const court = body?.court_id ?? id
     const v = db.venues.find((v) => v.courts.some((c) => c.id === court))
-    if (!v) return missing()
+    if (!v || db.archivedVenues?.includes(v.id) || db.archivedCourts?.includes(court))
+      return missing()
     const grid = times(db, v, court, body ? day(v.timezone, body.start) : q.get('date')!)
     if (!grid) return error(409, 'Venue has no published pricing rules')
     if (!body) return ok(grid)
@@ -212,6 +326,13 @@ async function respond(request: Request) {
     if (!slot || Date.parse(slot.start) <= Date.now())
       return error(422, 'Select a future slot from the court’s day grid')
     if (slot.status !== 'FREE') return error(409, 'Slot is ' + slot.status.toLowerCase())
+    if (
+      account.role === 'user' &&
+      db.holds.some(
+        (h) => h.personal && h.user === account.id && Date.parse(h.expires_at) > Date.now(),
+      )
+    )
+      return error(409, 'Finish or release your existing reservation before holding another slot')
     const receipt = {
       hold_id: crypto.randomUUID(),
       expires_at: new Date(Math.min(Date.now() + 300000, Date.parse(slot.start))).toISOString(),
@@ -224,25 +345,33 @@ async function respond(request: Request) {
   const booking = visible.find((b) => b.id === id)
   if (resource === 'bookings' && !post) {
     if (raw) return booking ? ok(booking) : missing()
-    return page(
-      visible.filter(
-        (b) =>
-          (!q.has('venue_id') || b.venue_id === Number(q.get('venue_id'))) &&
-          (!q.has('court_id') || b.court_id === Number(q.get('court_id'))) &&
-          (!q.has('status') || q.get('status') === b.status) &&
-          (!q.has('date') ||
-            q.get('date') === day(db.venues.find((v) => v.id === b.venue_id)!.timezone, b.start)),
-      ),
+    const period = q.get('period')
+    const now = Date.now()
+    const matches = visible.filter(
+      (b) =>
+        (q.get('mine') !== 'true' || b.user_id === account.id) &&
+        (!period || (period === 'upcoming' ? Date.parse(b.end) > now : Date.parse(b.end) <= now)) &&
+        (!q.has('venue_id') || b.venue_id === Number(q.get('venue_id'))) &&
+        (!q.has('court_id') || b.court_id === Number(q.get('court_id'))) &&
+        (!q.has('status') || q.get('status') === b.status) &&
+        (!q.has('date') ||
+          q.get('date') === day(db.venues.find((v) => v.id === b.venue_id)!.timezone, b.start)),
     )
+    if (period === 'upcoming')
+      matches.sort((a, b) => Date.parse(a.start) - Date.parse(b.start) || a.id - b.id)
+    return page(matches)
   }
   const body = path === '/confirm' ? ((await request.json()) as Schema['ConfirmRequest']) : null
   const key = account.id + ':' + request.headers.get('Idempotency-Key')
   const fingerprint = path + JSON.stringify(body)
   const saved = db.keys[key]
-  if (saved)
-    return saved.body === fingerprint
+  if (saved) {
+    if (saved.body !== fingerprint)
+      return error(422, 'Idempotency-Key already used for a different request')
+    return visible.some((b) => b.id === saved.booking.id)
       ? ok(saved.booking, body ? 201 : 200)
-      : error(422, 'Idempotency-Key already used for a different request')
+      : missing()
+  }
   const record = (result: Booking) => {
     db.keys[key] = { body: fingerprint, booking: structuredClone(result) }
     return commit(ok(result, body ? 201 : 200))

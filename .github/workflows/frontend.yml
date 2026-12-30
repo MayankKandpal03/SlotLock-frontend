@@ -25,4 +25,36 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npx playwright install --with-deps chromium
-      - run: npm run e2e
+      - run: npm run e2e -- e2e/app.spec.ts e2e/access.spec.ts
+
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: Frontend
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: MayankKandpal03/SlotLock-backend
+          ref: slotlock-backend
+          path: Backend
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: Frontend/package-lock.json
+      - run: pipx install uv==0.13.6
+      - run: uv sync --locked --python 3.13
+        working-directory: Backend
+      - run: sudo apt-get update && sudo apt-get install -y postgresql postgresql-contrib redis-server
+      - name: Verify generated types and run Chromium against FastAPI
+        working-directory: Frontend
+        run: |
+          npm ci
+          npm run api
+          git diff --exit-code -- src/types/api.ts
+          npx playwright install --with-deps chromium
+          bash e2e/real.sh

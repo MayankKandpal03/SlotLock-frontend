@@ -6,22 +6,14 @@ import { z } from 'zod'
 import { toast } from 'sonner'
 import { api, type Venue, type Schema } from '@/lib/api/client'
 import { cache } from '@/lib/api/queries'
+import { StaffList } from './Management'
 import { Button } from '@/components/ui/button'
 import { FieldGroup } from '@/components/ui/field'
 import { ErrorState, TextField, Blank, Sheet } from '@/components/shared/Feedback'
 const name = z.string().trim().min(1).max(100)
 const venueSchema = z.object({
   name,
-  address: name.max(300),
-  timezone: name.max(64).refine((v) => {
-    try {
-      new Intl.DateTimeFormat('en', { timeZone: v })
-      return true
-    } catch (e) {
-      if (e instanceof RangeError) return false
-      throw e
-    }
-  }, 'Enter an IANA time zone such as Asia/Kolkata'),
+  address: z.string().trim().min(1).max(300, 'Use at most 300 characters'),
 })
 export function VenueForm({ select }: { select: (id: number) => void }) {
   const {
@@ -31,7 +23,6 @@ export function VenueForm({ select }: { select: (id: number) => void }) {
     formState: { errors },
   } = useForm<Schema['VenueRequest']>({
     resolver: zodResolver(venueSchema),
-    defaultValues: { timezone: 'Asia/Kolkata' },
   })
   const mutation = useMutation({
     mutationFn: api.createVenue,
@@ -48,7 +39,7 @@ export function VenueForm({ select }: { select: (id: number) => void }) {
       <FieldGroup>
         <TextField label="Venue name" {...register('name')} error={errors.name?.message} />
         <TextField label="Address" {...register('address')} error={errors.address?.message} />
-        <TextField label="Timezone" {...register('timezone')} error={errors.timezone?.message} />
+        <p className="muted">All schedules use Indian Standard Time (IST).</p>
       </FieldGroup>
       {mutation.error && <ErrorState error={mutation.error} />}
       <Button disabled={mutation.isPending}>Create venue</Button>
@@ -160,6 +151,7 @@ export function Staff({ v }: { v: Venue }) {
       )
     },
     onSuccess: (s) => {
+      void cache.invalidateQueries({ queryKey: ['staff', v.id] })
       show(s)
       ask(false)
       set('')
@@ -176,8 +168,9 @@ export function Staff({ v }: { v: Venue }) {
         </p>
         <p className="muted">
           Ask the customer for the user ID in their profile. Access starts when they accept your
-          invitation. The service does not provide a staff directory.
+          invitation.
         </p>
+        <StaffList v={v} />
       </div>
       <form
         className="panel stack"

@@ -87,7 +87,7 @@ export function VenueSearch({ sports = [] }: { sports?: string[] }) {
 }
 
 export function photo(venue: Venue) {
-  if (!mock || catalog[venue.id - 1]?.name !== venue.name) return null
+  if (!mock || !venue.courts.length || catalog[venue.id - 1]?.name !== venue.name) return null
   const sport = venue.courts[0].sport
   return (
     <img

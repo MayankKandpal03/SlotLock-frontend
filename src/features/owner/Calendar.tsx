@@ -2,8 +2,8 @@ import { useEffect, useState, useRef } from 'react'
 import { useQueries } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
 import { ChevronLeft, ChevronRight, Clock, Plus, LockKeyhole } from 'lucide-react'
-import { grid, useBookings } from '@/lib/api/queries'
-import type { Venue, Court, Slot, Booking } from '@/lib/api/client'
+import { cache, grid, useBookings } from '@/lib/api/queries'
+import type { Venue, Court, Slot, Booking, Schema } from '@/lib/api/client'
 import { channels, changesOffset, money, local, day, shift } from '@/lib/utils/time'
 import { useClock } from '@/hooks/useClock'
 import { Button } from '@/components/ui/button'
@@ -36,16 +36,33 @@ export default function Calendar({
   const clock = changesOffset(date, zone) ? 'h:mm a xxx' : 'h:mm a'
   const narrow = useNarrow()
   const [id, select] = useState(v.courts[0]?.id)
-  const courts = narrow ? v.courts.filter((c) => c.id === id) : v.courts
+  const selected = v.courts.find((c) => c.id === id) ?? v.courts[0]
+  const courts = narrow && selected ? [selected] : v.courts
+  const [previous, remember] = useState({ date, id })
   const grids = useQueries({ queries: courts.map((c) => grid(c.id, date)) })
+  // Keep an entire day together while individual courts finish loading.
+  const loading = grids.some((g) => g.isPending)
+  const prior = loading
+    ? courts.map((c) =>
+        cache.getQueryData<Schema['Availability']>(
+          grid(narrow ? previous.id : c.id, previous.date).queryKey,
+        ),
+      )
+    : []
+  const switching = loading && prior.every(Boolean)
   const list = useBookings({ venue_id: v.id, date, status: 'CONFIRMED', limit: 100 })
   const bookings = list.data?.pages.flatMap((p) => p.items) ?? []
   const now = useClock(15000)
   const schedule = useRef<HTMLDivElement>(null)
-  const loaded = grids.length > 0 && grids.every((g) => g.isSuccess)
+  const loaded = grids.length > 0 && !switching && grids.every((g) => g.isSuccess)
+  const positioned = useRef(false)
+  useEffect(() => {
+    if (loaded && (previous.date !== date || previous.id !== id)) remember({ date, id })
+  }, [loaded, previous, date, id])
   useEffect(() => {
     const el = schedule.current
-    if (!el || !loaded) return
+    if (!el || !loaded || positioned.current) return
+    positioned.current = true
     const current = el.querySelector<HTMLElement>('[aria-current=time]')
     el.scrollTop = current
       ? (current.previousElementSibling instanceof HTMLElement
@@ -53,22 +70,29 @@ export default function Calendar({
           : current.offsetTop) - (el.querySelector('thead')?.clientHeight || 0)
       : 0
   }, [date, loaded, id])
-  const [inspect, open] = useState<Cell>()
+  const [inspected, open] = useState<Cell>()
   const navigate = useNavigate()
   const times = new Set<number>()
   const rows = grids.map((g, i) => {
     const column = new Map<number, Cell>()
-    for (const slot of g.data?.slots ?? []) {
+    const columnData = switching ? prior[i] : g.data
+    for (const slot of columnData?.slots ?? []) {
       const t = Date.parse(slot.start)
       times.add(t)
       column.set(t, {
         slot,
         court: courts[i],
-        booking: bookings.find((b) => b.court_id === courts[i].id && Date.parse(b.start) === t),
+        booking:
+          slot.status !== 'BOOKED'
+            ? undefined
+            : bookings.find((b) => b.court_id === courts[i].id && Date.parse(b.start) === t),
       })
     }
     return column
   })
+  const inspect =
+    inspected &&
+    rows.find((_, i) => courts[i].id === inspected.court.id)?.get(Date.parse(inspected.slot.start))
   const starts = Array.from(times).sort((a, b) => a - b)
   const next = bookings
     .filter((b) => Date.parse(b.start) > now)
@@ -85,15 +109,17 @@ export default function Calendar({
         ? past
           ? 'Expired'
           : 'Available'
-        : slot.status === 'HELD'
-          ? 'Held'
-          : 'Booked'
+        : slot.status === 'CLOSED'
+          ? 'Closed'
+          : slot.status === 'HELD'
+            ? 'Held'
+            : 'Booked'
     return (
       <button
         className="blocktime"
         data-state={state}
         data-source={b?.channel}
-        disabled={state === 'Expired' || state === 'Held'}
+        disabled={switching || state === 'Closed' || state === 'Expired' || state === 'Held'}
         onClick={() =>
           state === 'Available'
             ? navigate(quick + '&court=' + court.id + '&start=' + encodeURIComponent(slot.start))
@@ -131,7 +157,7 @@ export default function Calendar({
       <div className="row spread">
         <div>
           <h3>{date === today ? 'Today’s schedule' : 'Court schedule'}</h3>
-          <p className="muted">{zone}</p>
+          <p className="muted">All times in IST</p>
         </div>
         <Button asChild>
           <Link to={quick}>
@@ -179,7 +205,11 @@ export default function Calendar({
           </div>
         </div>
         {narrow && (
-          <select value={id} onChange={(e) => select(+e.target.value)} aria-label="Choose court">
+          <select
+            value={selected?.id}
+            onChange={(e) => select(+e.target.value)}
+            aria-label="Choose court"
+          >
             {v.courts.map((c) => (
               <option value={c.id} key={c.id}>
                 {c.name}
@@ -194,18 +224,19 @@ export default function Calendar({
             Load more booking details
           </Button>
         )}
-        {grids.some((g) => g.isPending) ? (
+        {loading && !switching ? (
           <Loading />
         ) : (
           !!starts.length && (
             <div
               className="schedule"
+              aria-busy={switching}
               ref={schedule}
               tabIndex={0}
               role="region"
               aria-label="Court schedule"
             >
-              <table>
+              <table inert={switching} aria-hidden={switching}>
                 <thead>
                   <tr>
                     <th>Time</th>
@@ -226,7 +257,7 @@ export default function Calendar({
                       starts[i + 1] ??
                       Math.max(...rows.map((r) => Date.parse(r.get(t)?.slot.end ?? instant)))
                     return (
-                      <tr key={t} aria-current={now >= t && now < until ? 'time' : undefined}>
+                      <tr key={i} aria-current={now >= t && now < until ? 'time' : undefined}>
                         <th>
                           {local(instant, zone, clock)}
                           {now >= t && now < until && <span>Now</span>}
@@ -249,7 +280,7 @@ export default function Calendar({
           {next.customer_name || '#' + next.id} · {channels[next.channel]} <ChevronRight />
         </Link>
       )}
-      {inspect && (
+      {inspect && inspect.slot.status === 'BOOKED' && !switching && (
         <Sheet
           title={inspect.court.name}
           description={

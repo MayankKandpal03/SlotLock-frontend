@@ -292,3 +292,53 @@
     min-height: 44px;
   }
 }
+.dashboard-stats,
+.management,
+.closure-dates {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+}
+.dashboard-stats a {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-weight: 550;
+}
+.dashboard-stats strong {
+  color: var(--success);
+  font-size: 1.7rem;
+}
+.management {
+  align-items: start;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+}
+.management .record {
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.management h3 {
+  font-size: 1.125rem;
+}
+.blocktime[data-state='Closed'],
+.slot[data-state='Closed'] {
+  background: var(--bg);
+  color: var(--muted);
+}
+.rate-days {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(105px, 100%), 1fr));
+  gap: 12px;
+}
+.rate-checks label {
+  display: flex;
+  gap: 6px;
+  text-transform: capitalize;
+  align-items: center;
+  min-height: 36px;
+}
+.rate-checks input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--primary);
+}

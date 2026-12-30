@@ -1,4 +1,5 @@
 import type { components, paths } from '@/types/api'
+import { syncClock } from '@/lib/utils/time'
 export type Schema = components['schemas']
 export type User = Schema['UserResponse']
 export type Venue = Schema['VenueDetail']
@@ -6,9 +7,7 @@ export type Court = Schema['CourtResponse']
 export type Slot = Schema['SlotResponse']
 export type Booking = Schema['BookingResponse']
 export type Filters = NonNullable<paths['/bookings']['get']['parameters']['query']>
-export const mock =
-  import.meta.env.VITE_API_MODE === 'mock' ||
-  (!import.meta.env.VITE_API_MODE && import.meta.env.DEV)
+export const mock = import.meta.env.VITE_API_MODE === 'mock'
 export const base = mock
   ? '/mock-api'
   : (import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/$/, '')
@@ -43,6 +42,10 @@ export class Problem extends Error {
   }
 }
 
+export function transient(error: Error) {
+  return error instanceof Problem && (error.status === 429 || error.status >= 500)
+}
+
 // Only login/logout change generation. Rotation within a session keeps it stable.
 let generation = 0
 let token = ''
@@ -68,10 +71,11 @@ async function send<T>(path: string, opts: Options = {}, retry = true): Promise<
   const yaml = typeof opts.body === 'string'
   if (opts.body !== undefined)
     headers.set('Content-Type', yaml ? 'application/yaml' : 'application/json')
-  const timeout = AbortSignal.timeout(15000)
+  const timeout = AbortSignal.timeout(path === '/events' ? 75000 : 15000)
   const signal = opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout
   let result: Response
   let data
+  const started = performance.now()
   try {
     result = await fetch(base + path, {
       method: opts.method ?? (opts.body === undefined ? 'GET' : 'POST'),
@@ -81,6 +85,11 @@ async function send<T>(path: string, opts: Options = {}, retry = true): Promise<
       cache: 'no-store',
       body: yaml ? String(opts.body) : JSON.stringify(opts.body),
     })
+    if (!mock) syncClock(result.headers.get('Date'), started)
+    if (path === '/events' && result.ok) {
+      checkSession()
+      return result as T
+    }
     const text = await result.text()
     data = text ? JSON.parse(text) : undefined
   } catch (cause) {
@@ -128,14 +137,20 @@ function expire(signedOut = false) {
   token = ''
   identity = undefined
   localStorage.removeItem(sessionKey)
-  if (!signedOut) window.dispatchEvent(new Event('session-ended'))
+  window.dispatchEvent(new Event('session-ended'))
 }
 const serial = async <T>(fn: () => Promise<T>) =>
   navigator.locks ? navigator.locks.request(sessionKey, fn) : fn()
-function receive(auth: Schema['AccessTokenResponse']) {
+export function sessionFor(id: number) {
+  const session = localStorage.getItem(sessionKey)
+  return session?.startsWith(id + ':') ? session : null
+}
+function receive(auth: Schema['AccessTokenResponse'], login = false) {
   token = auth.access_token
   identity = auth.user.id
-  localStorage.setItem(sessionKey, String(identity))
+  // A tab away during logout can miss the storage event. Only a fresh login changes the marker.
+  if (login || !sessionFor(identity))
+    localStorage.setItem(sessionKey, identity + ':' + crypto.randomUUID())
   return auth.user
 }
 export function refresh() {
@@ -168,6 +183,7 @@ function query(values: Record<string, unknown>) {
 }
 const venuePath = (id: number) => '/venues/' + id
 export const api = {
+  events: (signal: AbortSignal) => send<Response>('/events', { signal }),
   register: (body: Schema['RegisterRequest']) =>
     send<Schema['MessageResponse']>('/auth/register', { public: true, body }),
   forgotPassword: (body: Schema['ForgotPasswordRequest']) =>
@@ -178,7 +194,7 @@ export const api = {
     serial(async () => {
       const auth = await send<Schema['AccessTokenResponse']>('/auth/login', { public: true, body })
       generation++
-      return receive(auth)
+      return receive(auth, true)
     }),
   logout: () =>
     serial(async () => {
@@ -186,12 +202,25 @@ export const api = {
       expire(true)
     }),
   me: (signal?: AbortSignal) => send<User>('/me', { signal }),
-  venues: (cursor: string | null, signal: AbortSignal, limit = 6) =>
-    send<Schema['VenuePage']>('/venues' + query({ cursor, limit }), { signal }),
-  venue: (id: number, signal: AbortSignal) => send<Venue>(venuePath(id), { signal }),
+  venues: (cursor: string | null, signal: AbortSignal, limit = 6, mine = false) =>
+    send<Schema['VenuePage']>('/venues' + query({ cursor, limit, mine: mine || undefined }), {
+      signal,
+    }),
+  venue: (id: number, signal: AbortSignal, history = false) =>
+    send<Venue>(venuePath(id) + (history ? '?history=true' : ''), { signal }),
   createVenue: (body: Schema['VenueRequest']) => send<Schema['VenueResponse']>('/venues', { body }),
   createCourt: (id: number, body: Schema['CourtRequest']) =>
     send<Court>(venuePath(id) + '/courts', { body }),
+  staff: (id: number, signal: AbortSignal) =>
+    send<Schema['StaffMember'][]>(venuePath(id) + '/staff', { signal }),
+  closures: (id: number, signal: AbortSignal) =>
+    send<Schema['ClosureResponse'][]>(venuePath(id) + '/closures', { signal }),
+  pause: (id: number, body: Schema['ClosureRequest']) =>
+    send<Schema['ClosureResponse']>(venuePath(id) + '/closures', { body }),
+  resume: (id: number, closure: number) =>
+    send<void>(venuePath(id) + '/closures/' + closure, { method: 'DELETE' }),
+  archive: (id: number, court?: number) =>
+    send<void>(venuePath(id) + (court ? '/courts/' + court : ''), { method: 'DELETE' }),
   invite: (id: number, user_id: number) =>
     send<Schema['StaffResponse']>(venuePath(id) + '/staff', { body: { user_id } }),
   accept: (id: number) =>
@@ -206,6 +235,7 @@ export const api = {
     send<Schema['Availability']>('/courts/' + court + '/availability' + query({ date }), {
       signal,
     }),
+  holds: (signal: AbortSignal) => send<Schema['ActiveHold'][]>('/holds', { signal }),
   hold: async (body: Schema['HoldRequest']) => {
     const key = base + '.cooldown.' + identity
     const until = Number(localStorage.getItem(key))

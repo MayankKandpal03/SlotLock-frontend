@@ -2,6 +2,7 @@ import { expect, type Page } from '@playwright/test'
 
 export async function setupVenue(page: Page) {
   await page.getByRole('link', { name: 'Venues', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Venues', exact: true })).toBeVisible()
   await page.getByLabel('Venue name').fill('Lakeside')
   await page.getByLabel('Address').fill('Saket, Delhi')
   await page.getByRole('button', { name: 'Create venue' }).click()

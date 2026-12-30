@@ -322,7 +322,8 @@ export interface paths {
         get: operations["venue_detail_venues__venue_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Archive Venue */
+        delete: operations["archive_venue_venues__venue_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -352,7 +353,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** List Staff */
+        get: operations["list_staff_venues__venue_id__staff_get"];
         put?: never;
         /** Invite Staff */
         post: operations["invite_staff_venues__venue_id__staff_post"];
@@ -420,6 +422,61 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/venues/{venue_id}/courts/{court_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Archive Court */
+        delete: operations["archive_court_venues__venue_id__courts__court_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/venues/{venue_id}/closures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Closures */
+        get: operations["list_closures_venues__venue_id__closures_get"];
+        put?: never;
+        /**
+         * Pause
+         * @description For scheduled closures supply both offset timestamps and court_id (null for all courts). Omit both times to pause indefinitely.
+         */
+        post: operations["pause_venues__venue_id__closures_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/venues/{venue_id}/closures/{closure_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Resume */
+        delete: operations["resume_venues__venue_id__closures__closure_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/courts/{court_id}/availability": {
         parameters: {
             query?: never;
@@ -447,7 +504,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** My Holds */
+        get: operations["my_holds_holds_get"];
         put?: never;
         /**
          * Create Hold
@@ -472,6 +530,26 @@ export interface paths {
         post?: never;
         /** Release Hold */
         delete: operations["release_hold_holds__hold_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Events
+         * @description Receive venue,court changes. A my- prefix marks personal holds or bookings. Zero refreshes that scope.
+         */
+        get: operations["events_events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -506,7 +584,7 @@ export interface paths {
         };
         /**
          * List Bookings
-         * @description Use the venue's local date. Reuse the same filters with next_cursor.
+         * @description Use mine for personal bookings. Upcoming includes ongoing bookings, earliest start first. Use IST dates and reuse filters with next_cursor.
          */
         get: operations["list_bookings_bookings_get"];
         put?: never;
@@ -569,6 +647,36 @@ export interface components {
              */
             token_type: "bearer";
             user: components["schemas"]["UserResponse"];
+        };
+        /** ActiveHold */
+        ActiveHold: {
+            /**
+             * Hold Id
+             * Format: uuid
+             */
+            hold_id: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            quote: components["schemas"]["Quote"];
+            /** Venue Id */
+            venue_id: number;
+            /** Court Id */
+            court_id: number;
+            /** Personal */
+            personal: boolean;
+            /**
+             * Start
+             * Format: date-time
+             */
+            start: string;
+            /**
+             * End
+             * Format: date-time
+             */
+            end: string;
         };
         /** Availability */
         Availability: {
@@ -655,6 +763,28 @@ export interface components {
             /** New Password */
             new_password: string;
         };
+        /** ClosureRequest */
+        ClosureRequest: {
+            /** Court Id */
+            court_id?: number | null;
+            /** Start */
+            start?: string | null;
+            /** End */
+            end?: string | null;
+        };
+        /** ClosureResponse */
+        ClosureResponse: {
+            /** Id */
+            id: number;
+            /** Venue Id */
+            venue_id: number;
+            /** Court Id */
+            court_id: number | null;
+            /** Start */
+            start: string | null;
+            /** End */
+            end: string | null;
+        };
         /** ConfirmRequest */
         ConfirmRequest: {
             /**
@@ -671,6 +801,20 @@ export interface components {
             customer_name?: string | null;
             /** Customer Phone */
             customer_phone?: string | null;
+        };
+        /** CourtPricing */
+        CourtPricing: {
+            /** Base Paise */
+            base_paise: number;
+            /** Weekday Paise */
+            weekday_paise?: {
+                [key: string]: number;
+            };
+            peak?: components["schemas"]["Peak"] | null;
+            /** Windows */
+            windows?: components["schemas"]["Peak"][];
+            /** Court Id */
+            court_id: number;
         };
         /** CourtRequest */
         CourtRequest: {
@@ -788,7 +932,15 @@ export interface components {
         Pricing: {
             /** Base Paise */
             base_paise: number;
+            /** Weekday Paise */
+            weekday_paise?: {
+                [key: string]: number;
+            };
             peak?: components["schemas"]["Peak"] | null;
+            /** Windows */
+            windows?: components["schemas"]["Peak"][];
+            /** Courts */
+            courts?: components["schemas"]["CourtPricing"][];
         };
         /** Quote */
         Quote: {
@@ -902,9 +1054,22 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "FREE" | "HELD" | "BOOKED";
+            status: "FREE" | "HELD" | "BOOKED" | "CLOSED";
+            /** Held Until */
+            held_until?: string | null;
             /** Price Paise */
             price_paise: number;
+        };
+        /** StaffMember */
+        StaffMember: {
+            /** Venue Id */
+            venue_id: number;
+            /** User Id */
+            user_id: number;
+            /** Accepted At */
+            accepted_at: string | null;
+            /** Username */
+            username: string;
         };
         /** StaffRequest */
         StaffRequest: {
@@ -971,11 +1136,6 @@ export interface components {
             name: string;
             /** Address */
             address: string;
-            /**
-             * Timezone
-             * @example Asia/Kolkata
-             */
-            timezone: string;
         };
         /** VenueResponse */
         VenueResponse: {
@@ -2367,6 +2527,7 @@ export interface operations {
             query?: {
                 limit?: number;
                 cursor?: string | null;
+                mine?: boolean;
             };
             header?: never;
             path?: never;
@@ -2527,7 +2688,9 @@ export interface operations {
     };
     venue_detail_venues__venue_id__get: {
         parameters: {
-            query?: never;
+            query?: {
+                history?: boolean;
+            };
             header?: never;
             path: {
                 venue_id: number;
@@ -2544,6 +2707,84 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["VenueDetail"];
                 };
+            };
+            /** @description Request failed */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Request Id */
+                        request_id: string;
+                        /**
+                         * Success
+                         * @constant
+                         */
+                        success: false;
+                        /** Detail */
+                        detail: string;
+                        /** Errors */
+                        errors?: {
+                            [key: string]: string;
+                        }[] | null;
+                    };
+                };
+            };
+            /** @description Service failure */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Request Id */
+                        request_id: string;
+                        /**
+                         * Success
+                         * @constant
+                         */
+                        success: false;
+                        /** Detail */
+                        detail: string;
+                        /** Errors */
+                        errors?: {
+                            [key: string]: string;
+                        }[] | null;
+                    };
+                };
+            };
+        };
+    };
+    archive_venue_venues__venue_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                venue_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Request failed */
             "4XX": {
@@ -2627,6 +2868,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CourtResponse"];
+                };
+            };
+            /** @description Request failed */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Request Id */
+                        request_id: string;
+                        /**
+                         * Success
+                         * @constant
+                         */
+                        success: false;
+                        /** Detail */
+                        detail: string;
+                        /** Errors */
+                        errors?: {
+                            [key: string]: string;
+                        }[] | null;
+                    };
+                };
+            };
+            /** @description Service failure */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Request Id */
+                        request_id: string;
+                        /**
+                         * Success
+                         * @constant
+                         */
+                        success: false;
+                        /** Detail */
+                        detail: string;
+                        /** Errors */
+                        errors?: {
+                            [key: string]: string;
+                        }[] | null;
+                    };
+                };
+            };
+        };
+    };
+    list_staff_venues__venue_id__staff_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                venue_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffMember"][];
                 };
             };
             /** @description Request failed */
@@ -3098,6 +3419,328 @@ export interface operations {
             };
         };
     };
+    archive_court_venues__venue_id__courts__court_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                venue_id: number;
+                court_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request failed */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Request Id */
+                        request_id: string;
+                        /**
+                         * Success
+                         * @constant
+                         */
+                        success: false;
+                        /** Detail */
+                        detail: string;
+                        /** Errors */
+                        errors?: {
+                            [key: string]: string;
+                        }[] | null;
+                    };
+                };
+            };
+            /** @description Service failure */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Request Id */
+                        request_id: string;
+                        /**
+                         * Success
+                         * @constant
+                         */
+                        success: false;
+                        /** Detail */
+                        detail: string;
+                        /** Errors */
+                        errors?: {
+                            [key: string]: string;
+                        }[] | null;
+                    };
+                };
+            };
+        };
+    };
+    list_closures_venues__venue_id__closures_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                venue_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClosureResponse"][];
+                };
+            };
+            /** @description Request failed */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Request Id */
+                        request_id: string;
+                        /**
+                         * Success
+                         * @constant
+                         */
+                        success: false;
+                        /** Detail */
+                        detail: string;
+                        /** Errors */
+                        errors?: {
+                            [key: string]: string;
+                        }[] | null;
+                    };
+                };
+            };
+            /** @description Service failure */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Request Id */
+                        request_id: string;
+                        /**
+                         * Success
+                         * @constant
+                         */
+                        success: false;
+                        /** Detail */
+                        detail: string;
+                        /** Errors */
+                        errors?: {
+                            [key: string]: string;
+                        }[] | null;
+                    };
+                };
+            };
+        };
+    };
+    pause_venues__venue_id__closures_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                venue_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClosureRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClosureResponse"];
+                };
+            };
+            /** @description Request failed */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Request Id */
+                        request_id: string;
+                        /**
+                         * Success
+                         * @constant
+                         */
+                        success: false;
+                        /** Detail */
+                        detail: string;
+                        /** Errors */
+                        errors?: {
+                            [key: string]: string;
+                        }[] | null;
+                    };
+                };
+            };
+            /** @description Service failure */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Request Id */
+                        request_id: string;
+                        /**
+                         * Success
+                         * @constant
+                         */
+                        success: false;
+                        /** Detail */
+                        detail: string;
+                        /** Errors */
+                        errors?: {
+                            [key: string]: string;
+                        }[] | null;
+                    };
+                };
+            };
+        };
+    };
+    resume_venues__venue_id__closures__closure_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                venue_id: number;
+                closure_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request failed */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Request Id */
+                        request_id: string;
+                        /**
+                         * Success
+                         * @constant
+                         */
+                        success: false;
+                        /** Detail */
+                        detail: string;
+                        /** Errors */
+                        errors?: {
+                            [key: string]: string;
+                        }[] | null;
+                    };
+                };
+            };
+            /** @description Service failure */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Request Id */
+                        request_id: string;
+                        /**
+                         * Success
+                         * @constant
+                         */
+                        success: false;
+                        /** Detail */
+                        detail: string;
+                        /** Errors */
+                        errors?: {
+                            [key: string]: string;
+                        }[] | null;
+                    };
+                };
+            };
+        };
+    };
     day_grid_courts__court_id__availability_get: {
         parameters: {
             query: {
@@ -3118,6 +3761,84 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Availability"];
+                };
+            };
+            /** @description Request failed */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Request Id */
+                        request_id: string;
+                        /**
+                         * Success
+                         * @constant
+                         */
+                        success: false;
+                        /** Detail */
+                        detail: string;
+                        /** Errors */
+                        errors?: {
+                            [key: string]: string;
+                        }[] | null;
+                    };
+                };
+            };
+            /** @description Service failure */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Request Id */
+                        request_id: string;
+                        /**
+                         * Success
+                         * @constant
+                         */
+                        success: false;
+                        /** Detail */
+                        detail: string;
+                        /** Errors */
+                        errors?: {
+                            [key: string]: string;
+                        }[] | null;
+                    };
+                };
+            };
+        };
+    };
+    my_holds_holds_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActiveHold"][];
                 };
             };
             /** @description Request failed */
@@ -3340,6 +4061,84 @@ export interface operations {
             };
         };
     };
+    events_events_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": unknown;
+                };
+            };
+            /** @description Request failed */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Request Id */
+                        request_id: string;
+                        /**
+                         * Success
+                         * @constant
+                         */
+                        success: false;
+                        /** Detail */
+                        detail: string;
+                        /** Errors */
+                        errors?: {
+                            [key: string]: string;
+                        }[] | null;
+                    };
+                };
+            };
+            /** @description Service failure */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Request Id */
+                        request_id: string;
+                        /**
+                         * Success
+                         * @constant
+                         */
+                        success: false;
+                        /** Detail */
+                        detail: string;
+                        /** Errors */
+                        errors?: {
+                            [key: string]: string;
+                        }[] | null;
+                    };
+                };
+            };
+        };
+    };
     confirm_confirm_post: {
         parameters: {
             query?: never;
@@ -3429,6 +4228,8 @@ export interface operations {
             query?: {
                 limit?: number;
                 cursor?: string | null;
+                mine?: boolean;
+                period?: ("upcoming" | "past") | null;
                 venue_id?: number | null;
                 court_id?: number | null;
                 date?: string | null;

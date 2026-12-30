@@ -5,6 +5,9 @@ import { scaledMultiplier } from '@/lib/validation/policy'
 import { catalog } from './catalog'
 type Receipt = Schema['HoldRequest'] & Schema['HoldResponse'] & { user: number; personal: boolean }
 export type Db = {
+  archivedVenues?: number[]
+  archivedCourts?: number[]
+  closures?: Schema['ClosureResponse'][]
   venues: Venue[]
   users: User[]
   credentials: Record<string, string>
@@ -33,7 +36,9 @@ export function times(db: Db, v: Venue, id: number, date: string) {
   const c = v.courts.find((c) => c.id === id)!
   const rule = db.rules.find((r) => r.venue_id === v.id)
   if (!rule) return null
-  const { base_paise, peak } = rule.body.pricing
+  const pricing = rule.body.pricing
+  const rate = pricing.courts?.find((c) => c.court_id === id) ?? pricing
+  const windows = [...(rate.peak ? [rate.peak] : []), ...(rate.windows ?? [])]
   const instant = (clock: string) =>
     new TZDate(
       ...([
@@ -53,20 +58,29 @@ export function times(db: Db, v: Venue, id: number, date: string) {
     const busy = db.bookings.some(
       (b) => b.court_id === id && b.status === 'CONFIRMED' && b.start === start,
     )
-    const held = db.holds.some(
+    const held = db.holds.find(
       (h) => h.court_id === id && h.start === start && Date.parse(h.expires_at) > Date.now(),
     )
+    const closed = db.closures?.some(
+      (block) =>
+        block.venue_id === v.id &&
+        (!block.court_id || block.court_id === id) &&
+        (!block.start ||
+          !block.end ||
+          (Date.parse(block.start) < t + duration && Date.parse(block.end) > t)),
+    )
     const clock = local(start, v.timezone, 'HH:mm')
-    const isPeak =
-      peak &&
-      peak.days.some((d) => d === local(start, v.timezone, 'EEE').toLowerCase()) &&
-      clock >= peak.from &&
-      clock < peak.to
+    const weekday = local(start, v.timezone, 'EEE').toLowerCase()
+    const base_paise = rate.weekday_paise?.[weekday] ?? rate.base_paise
+    const peak = windows.find(
+      (w) => w.days.some((d) => d === weekday) && clock >= w.from && clock < w.to,
+    )
     slots.push({
       start,
       end,
-      status: busy ? 'BOOKED' : held ? 'HELD' : 'FREE',
-      price_paise: isPeak
+      held_until: held?.expires_at,
+      status: busy ? 'BOOKED' : held ? 'HELD' : closed ? 'CLOSED' : 'FREE',
+      price_paise: peak
         ? Math.round((base_paise * scaledMultiplier(peak.multiplier)) / 10000)
         : base_paise,
     })
@@ -130,7 +144,11 @@ export function save(db: Db) {
 }
 export function load(): Db {
   const data = localStorage.getItem(storage)
-  if (data) return JSON.parse(data)
+  if (data) {
+    const db: Db = JSON.parse(data)
+    for (const venue of db.venues) venue.timezone = 'Asia/Kolkata'
+    return db
+  }
   const db = seed()
   save(db)
   return db

@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Sheet } from '@/components/shared/Feedback'
 import { home, useSession } from '@/features/auth/session'
-import { api, mock, type User } from '@/lib/api/client'
+import { api, mock } from '@/lib/api/client'
 import { cn } from '@/lib/utils'
 export function Brand() {
   return (
@@ -92,16 +92,7 @@ export function Header({ marketing = false }: { marketing?: boolean }) {
       </>
     )
   const actions = user ? (
-    <>
-      {marketing && (
-        <Button asChild variant="lime">
-          <Link to={home(user)}>
-            My account <ArrowRight />
-          </Link>
-        </Button>
-      )}
-      <SignOut />
-    </>
+    <SignOut />
   ) : (
     <>
       <Link to="/login">Sign In</Link>
@@ -135,18 +126,5 @@ export function Header({ marketing = false }: { marketing?: boolean }) {
         </Sheet>
       )}
     </header>
-  )
-}
-export function OwnerLink({
-  user,
-  ...props
-}: { user?: User | null } & Omit<React.ComponentProps<typeof Link>, 'to'>) {
-  return (
-    <Link
-      {...props}
-      to={user?.role === 'owner' ? '/owner/venues' : user ? '/list-venue' : '/register?role=owner'}
-    >
-      List Your Venue
-    </Link>
   )
 }

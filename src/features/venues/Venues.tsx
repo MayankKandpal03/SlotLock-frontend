@@ -4,14 +4,16 @@ import { photo, VenueSearch } from './Search'
 import { useSearchParams, Link } from 'react-router-dom'
 import { useQueries } from '@tanstack/react-query'
 import { ArrowRight } from 'lucide-react'
+import { Upcoming } from '@/features/bookings/Bookings'
+import { Reservations } from '@/features/holds/Reservations'
+import { Refresh } from '@/components/shared/Refresh'
 import { Button } from '@/components/ui/button'
 import { ErrorState, Loading, Blank } from '@/components/shared/Feedback'
-import { type Venue, mock } from '@/lib/api/client'
+import type { Venue } from '@/lib/api/client'
 import { day, money } from '@/lib/utils/time'
 import { useVenues, grid, detail } from '@/lib/api/queries'
 import { validDate } from '@/features/availability/DateStrip'
 import { catalog } from '@/mocks/catalog'
-import { useSession } from '@/features/auth/session'
 import { useClock } from '@/hooks/useClock'
 
 // Limit background catalogue work without queueing an opened court or a booking behind it.
@@ -23,7 +25,6 @@ function discovery<T>(query: {
 }) {
   return {
     ...query,
-    refetchInterval: false as const,
     queryFn: async ({ signal }: { signal: AbortSignal }) => {
       if (running < 4) running++
       else await new Promise<void>((resolve) => waiting.push(resolve))
@@ -106,7 +107,6 @@ function VenueCard({
   )
 }
 export function Featured() {
-  const { data: user } = useSession()
   return (
     <section className="wrap featured">
       <div className="row spread">
@@ -115,26 +115,18 @@ export function Featured() {
           Explore Venues <ArrowRight />
         </Link>
       </div>
-      {user ? (
-        <Results featured />
-      ) : mock ? (
-        <>
-          <p className="muted">Demo venues · Sign in to check availability</p>
-          <div className="cards">
-            {catalog.slice(0, 3).map((venue) => (
-              <VenueCard key={venue.id} venue={venue} preview />
-            ))}
-          </div>
-        </>
-      ) : (
-        <p className="muted">Sign in to browse courts and check current prices.</p>
-      )}
+      <p className="muted">Demo venues · Sign in to check availability</p>
+      <div className="cards">
+        {catalog.slice(0, 3).map((venue) => (
+          <VenueCard key={venue.id} venue={venue} preview />
+        ))}
+      </div>
     </section>
   )
 }
-function Results({ featured = false }: { featured?: boolean }) {
+function Results() {
   const [params] = useSearchParams()
-  const list = useVenues(featured ? 3 : 6)
+  const list = useVenues()
   const venues = list.data?.pages.flatMap((p) => p.items) ?? []
   const q = (params.get('q') || '').toLowerCase(),
     sport = (params.get('sport') || '').toLowerCase()
@@ -151,24 +143,19 @@ function Results({ featured = false }: { featured?: boolean }) {
   const pending = list.isPending || details.some((d) => d.isPending)
   return (
     <>
-      {!featured && (
-        <>
-          <VenueSearch
-            key={params.toString()}
-            sports={loaded.flatMap((v) => v.courts.map((c) => c.sport))}
-          />
-          <div className="row spread">
-            <p className="muted">
-              Search applies to loaded venues. Times use each venue’s local date.
-            </p>
-            {params.size > 0 && (
-              <Link className="textlink" to="/venues">
-                Clear filters
-              </Link>
-            )}
-          </div>
-        </>
-      )}
+      <VenueSearch
+        key={params.toString()}
+        sports={loaded.flatMap((v) => v.courts.map((c) => c.sport))}
+      />
+      <div className="row spread">
+        <p className="muted">Search covers loaded venues. All times are in IST.</p>
+        {params.size > 0 && (
+          <Link className="textlink" to="/venues">
+            Clear filters
+          </Link>
+        )}
+      </div>
+      {!params.size && <Upcoming />}
       {list.error && <ErrorState error={list.error} retry={() => list.refetch()} />}
       {failed && <ErrorState error={failed.error} retry={() => failed.refetch()} />}
       <div className="cards">
@@ -187,7 +174,7 @@ function Results({ featured = false }: { featured?: boolean }) {
           </Blank>
         )
       )}
-      {!featured && list.hasNextPage && (
+      {list.hasNextPage && (
         <Button variant="outline" onClick={() => list.fetchNextPage()} disabled={list.isFetching}>
           Load more venues
         </Button>
@@ -198,7 +185,14 @@ function Results({ featured = false }: { featured?: boolean }) {
 export default function Venues() {
   return (
     <div className="page stack">
-      <h1>Explore Venues</h1>
+      <div className="row spread">
+        <h1>Explore Venues</h1>
+        <Refresh
+          label="venues"
+          queries={['venues', 'venue', 'availability', 'bookings', 'holds']}
+        />
+      </div>
+      <Reservations />
       <Results />
     </div>
   )

@@ -98,7 +98,7 @@
   color: var(--text);
   border-radius: 15px;
   box-shadow: 0 4px 28px #02130d0a;
-  font-size: clamp(1rem, 1.29vw, 1.38rem);
+  font-size: clamp(1rem, 1.1vw, 1.1rem);
   border: 1px solid var(--line);
 }
 .hero .searchbar {
@@ -113,8 +113,9 @@
 .searchbar label {
   display: flex;
   align-items: center;
-  gap: 1.1em;
-  padding-inline: 2vw;
+  min-width: 0;
+  gap: clamp(8px, 1vw, 16px);
+  padding-inline: min(1.5vw, 24px);
   border-right: 1px solid var(--line);
   line-height: 1.35;
   cursor: text;
@@ -129,11 +130,13 @@
   stroke-width: 2.1;
 }
 .searchbar label > span {
+  min-width: 0;
   flex: 1;
   font-weight: 680;
 }
 .searchbar input,
 .datebox {
+  min-width: 0;
   display: block;
   width: 100%;
   font-weight: 450;
@@ -164,7 +167,7 @@
   pointer-events: none;
 }
 .searchbar [data-slot='button'] {
-  margin-left: 1.3vw;
+  margin-left: min(1.3vw, 20px);
   font-size: 1.07em;
   min-height: clamp(54px, 4.15vw, 72px);
   gap: 0.65em;
@@ -531,4 +534,17 @@ footer {
   .hero-photo {
     object-position: 48% top;
   }
+}
+.customer-summary {
+  gap: 10px;
+}
+.customer-summary h2 {
+  font-size: 1.14rem;
+  font-weight: 650;
+}
+.customer-summary:has(.bookingrow) {
+  padding-block: 12px;
+}
+.customer-summary .bookingrow {
+  padding-block: 10px;
 }

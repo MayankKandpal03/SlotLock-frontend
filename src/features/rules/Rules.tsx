@@ -1,14 +1,15 @@
 import { useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { api, Problem, type Venue, type Schema } from '@/lib/api/client'
+import { api, Problem, transient, type Venue, type Schema } from '@/lib/api/client'
 import { cache, changed } from '@/lib/api/queries'
-import { money, local } from '@/lib/utils/time'
+import { local } from '@/lib/utils/time'
 import { readPolicy, yamlFor } from '@/lib/validation/policy'
 import { Button } from '@/components/ui/button'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { ErrorState, Loading, Sheet } from '@/components/shared/Feedback'
 import { useWait } from '@/hooks/useClock'
+import { Rates, RateSummary } from './Rates'
 const activeKey = (id: number) => ['rules', id, 'active']
 const example =
   'pricing:\n  base_paise: 80000\n  peak: {days: [fri, sat, sun], from: "18:00", to: "22:00", multiplier: 1.5}\ncancellation:\n  refund_tiers:\n    - {hours_before: 24, refund_pct: 100}\n    - {hours_before: 6, refund_pct: 50}\n    - {hours_before: 0, refund_pct: 0}\n'
@@ -55,7 +56,7 @@ function Editor({
     try {
       const policy = readPolicy(source)
       if (policy.version !== next) {
-        warn('Set version to ' + next + ' before publishing.')
+        warn('Your draft is unchanged. Set version to ' + next + ' before publishing.')
         return
       }
       warn('')
@@ -65,7 +66,7 @@ function Editor({
       warn(e instanceof Error ? e.message : 'Check the YAML format.')
     }
   }
-  const peak = rule?.body.pricing.peak
+  const [rates, setRates] = useState<Schema['Policy'] & { version: number }>()
   return (
     <div className="setup">
       <section className="stack">
@@ -75,17 +76,16 @@ function Editor({
             <p className="muted">
               Published {local(rule.published_at, v.timezone, 'd MMM yyyy, h:mm a')}
             </p>
-            <div className="record">
-              Base price · <strong>{money(rule.body.pricing.base_paise)}</strong>
-            </div>
-            {peak && (
-              <div className="record">
-                Peak multiplier · {peak.multiplier}×
-                <p>
-                  {peak.days.join(', ')} · {peak.from} – {peak.to}
-                </p>
-              </div>
-            )}
+            <RateSummary name="Venue defaults" rate={rule.body.pricing} />
+            {rule.body.pricing.courts?.map((c) => (
+              <RateSummary
+                key={c.court_id}
+                name={
+                  v.courts.find((x) => x.id === c.court_id)?.name ?? 'Archived court #' + c.court_id
+                }
+                rate={c}
+              />
+            ))}
             <h3>Refund tiers</h3>
             {rule.body.cancellation.refund_tiers.map((t) => (
               <div className="row spread record" key={t.hours_before}>
@@ -114,6 +114,21 @@ function Editor({
         }}
       >
         <Field data-invalid={!!message}>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!source || publish.isPending}
+            onClick={() => {
+              try {
+                const parsed = readPolicy(source)
+                setRates({ ...parsed, version: parsed.version ?? next })
+              } catch (error) {
+                warn(error instanceof Error ? error.message : 'Check your draft')
+              }
+            }}
+          >
+            Edit prices
+          </Button>
           <FieldLabel htmlFor="yaml">New version {next} · YAML</FieldLabel>
           <textarea
             id="yaml"
@@ -151,6 +166,15 @@ function Editor({
         )}
         <Button disabled={publish.isPending || !!wait}>Publish new version</Button>
       </form>
+      {rates && (
+        <Rates
+          v={v}
+          policy={rates}
+          version={rates.version}
+          apply={edit}
+          close={() => setRates(undefined)}
+        />
+      )}
       {review && (
         <Sheet
           title={'Publish version ' + review + '?'}
@@ -195,7 +219,7 @@ export default function Rules({ v }: { v: Venue }) {
   })
   const current = active.data?.version || 0
   const selected = version ? previous : active
-  if (active.error && active.data === undefined)
+  if (active.error && (active.data === undefined || !transient(active.error)))
     return <ErrorState error={active.error} retry={() => active.refetch()} />
   return (
     <div className="stack">
@@ -219,7 +243,8 @@ export default function Rules({ v }: { v: Venue }) {
       {selected.isPending ? (
         <Loading />
       ) : (
-        selected.data !== undefined && (
+        selected.data !== undefined &&
+        (!selected.error || transient(selected.error)) && (
           <Editor
             v={v}
             rule={selected.data || undefined}

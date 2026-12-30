@@ -67,7 +67,8 @@ input[type='date']:not(.datebox input) {
   letter-spacing: -0.03em;
 }
 /* Only dim the previous times when a court or date change takes a moment. */
-.slotlayout section[inert] {
+.slotlayout section[inert],
+.schedule[aria-busy='true'] table {
   animation: pending-times 150ms ease-out 180ms forwards;
 }
 @keyframes pending-times {

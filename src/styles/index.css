@@ -590,3 +590,65 @@ input:has(+ .eye) {
   background: var(--surface);
   color: var(--text);
 }
+
+.refresh {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--primary);
+}
+.refresh[aria-busy='true'] {
+  color: var(--success);
+  background: var(--wash);
+}
+:is(.dashboard-stats a, .venuecard, .bookingrow, button.record):hover {
+  border-color: var(--success);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(
+    .icon,
+    .blocktime,
+    .date-scroll button,
+    .textlink,
+    .dashboard-stats a,
+    button.record,
+    .bookingrow,
+    .venuecard,
+    .dashnav a,
+    [data-slot='toggle-group-item']
+  ) {
+    transition:
+      background-color 0.16s,
+      border-color 0.16s,
+      color 0.16s,
+      box-shadow 0.16s,
+      scale 0.12s;
+  }
+  :is(
+      .icon,
+      .blocktime,
+      .date-scroll button,
+      .textlink,
+      .dashboard-stats a,
+      button.record,
+      .bookingrow,
+      .dashnav a,
+      [data-slot='toggle-group-item']
+    ):not(:disabled):active {
+    scale: 0.975;
+  }
+  .refresh:enabled:hover svg {
+    rotate: 30deg;
+  }
+  .refresh svg {
+    transition: rotate 0.22s ease;
+  }
+  .refresh[aria-busy='true'] svg,
+  [aria-label='Refresh availability']:disabled svg {
+    animation: refresh-spin 0.85s linear infinite;
+  }
+  @keyframes refresh-spin {
+    to {
+      transform: rotate(1turn);
+    }
+  }
+}

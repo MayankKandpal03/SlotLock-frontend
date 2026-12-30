@@ -14,8 +14,9 @@ import {
   Menu,
 } from 'lucide-react'
 import { useVenues, useVenue } from '@/lib/api/queries'
-import { base, mock, type User, type Venue } from '@/lib/api/client'
+import { base, mock, transient, type User, type Venue } from '@/lib/api/client'
 import { cn } from '@/lib/utils'
+import { Refresh } from '@/components/shared/Refresh'
 import { Button } from '@/components/ui/button'
 import { Brand, SignOut, Theme } from '@/components/layout/Header'
 import { Loading, ErrorState, Sheet, Blank } from '@/components/shared/Feedback'
@@ -23,15 +24,17 @@ import { CourtPicker } from '@/features/availability/Slots'
 import { BookingList } from '@/features/bookings/Bookings'
 import Profile, { StaffVenue } from '@/features/staff/Access'
 import { VenueForm, Courts, Staff } from './Setup'
+import { Management, Stats } from './Management'
 import Calendar from './Calendar'
 const Rules = lazy(() => import('@/features/rules/Rules'))
 const sections = [
-  ['', 'Overview', LayoutGrid],
+  ['', 'Dashboard', LayoutGrid],
   ['venues', 'Venues', MapPin],
   ['courts', 'Courts', Trophy],
   ['calendar', 'Booking Calendar', CalendarDays],
   ['quick', 'Quick booking', Plus],
   ['bookings', 'Bookings', NotebookText],
+  ['personal', 'My Bookings', NotebookText],
   ['staff', 'Staff', UsersRound],
   ['rules', 'Pricing & Refund Rules', SlidersHorizontal],
   ['profile', 'Profile', UserRound],
@@ -54,7 +57,11 @@ function Operations({ v, root, section }: { v: Venue; root: string; section: str
       ) : section === 'bookings' ? (
         <BookingList venue={v} />
       ) : (
-        <Calendar venue={v} root={root} overview={!section} />
+        <>
+          {!section && root === '/owner' && <Stats v={v} />}
+          <Calendar venue={v} root={root} overview={!section} />
+          {!section && root === '/owner' && <Management v={v} />}
+        </>
       )}
     </div>
   )
@@ -62,26 +69,30 @@ function Operations({ v, root, section }: { v: Venue; root: string; section: str
 function OwnerVenues({ user, section }: { user: User; section: string }) {
   const key = base + '.owner.' + user.id
   const [picked, choose] = useState(Number(localStorage.getItem(key)))
-  const list = useVenues(100)
+  const list = useVenues(100, true)
   const venues =
     list.data?.pages.flatMap((p) => p.items).filter((v) => v.owner_id === user.id) ?? []
   const current = venues.find((v) => v.id === picked) ?? venues[0]
-  const active = useVenue(current?.id || 0)
+  const [all, showAll] = useState(false)
+  const history = section === 'bookings' && (all || !current)
+  const active = useVenue(history ? 0 : current?.id || 0)
   function select(id: number) {
     choose(id)
     localStorage.setItem(key, String(id))
   }
   if (list.isPending) return <Loading />
-  if (list.error) return <ErrorState error={list.error} retry={() => list.refetch()} />
+  const listError = <ErrorState error={list.error} retry={() => list.refetch()} />
+  if (list.error && (!list.data || !transient(list.error))) return listError
   const more = list.hasNextPage && (
     <Button disabled={list.isFetching} variant="outline" onClick={() => list.fetchNextPage()}>
       Load more venues
     </Button>
   )
-  if (section === 'venues' || !current)
+  if (section === 'venues' || (!current && !history))
     return (
       <div className="setup">
         <div className="stack">
+          {listError}
           {!venues.length && (
             <Blank title={more ? 'No owned venues on this page' : 'Create your first venue'}>
               Add a court and publish pricing before taking bookings.
@@ -110,13 +121,19 @@ function OwnerVenues({ user, section }: { user: User; section: string }) {
     )
   return (
     <>
-      {(venues.length > 1 || more) && (
+      {listError}
+      {(venues.length > 1 || more || section === 'bookings') && (
         <div className="row">
           <select
             aria-label="Current venue"
-            value={current.id}
-            onChange={(e) => select(+e.target.value)}
+            value={history ? 0 : current.id}
+            onChange={(e) => {
+              const id = Number(e.target.value)
+              showAll(!id)
+              if (id) select(id)
+            }}
           >
+            {section === 'bookings' && <option value={0}>All venues, including archived</option>}
             {venues.map((v) => (
               <option value={v.id} key={v.id}>
                 {v.name} · #{v.id}
@@ -126,12 +143,16 @@ function OwnerVenues({ user, section }: { user: User; section: string }) {
           {more}
         </div>
       )}
-      {active.error ? (
-        <ErrorState error={active.error} retry={() => active.refetch()} />
-      ) : active.data?.owner_id === user.id ? (
-        <Operations v={active.data} section={section} root="/owner" />
-      ) : (
+      {!history && <ErrorState error={active.error} retry={() => active.refetch()} />}
+      {history ? (
+        <BookingList management />
+      ) : active.isPending ? (
         <Loading />
+      ) : (
+        active.data?.owner_id === user.id &&
+        (!active.error || transient(active.error)) && (
+          <Operations v={active.data} section={section} root="/owner" />
+        )
       )}
     </>
   )
@@ -163,8 +184,8 @@ export default function Dashboard({ user }: { user: User }) {
   const [open, menu] = useState(false)
   const owner = user.role === 'owner'
   const root = '/' + user.role
-  const links = sections.filter(
-    ([s]) => owner || !['venues', 'staff', 'rules', 'courts'].includes(s),
+  const links = sections.filter(([s]) =>
+    owner ? s !== 'personal' : !['venues', 'staff', 'rules', 'courts'].includes(s),
   )
   const title = links.find(([s]) => s === section)?.[1]
   if (!title) return <Navigate replace to={root} />
@@ -219,8 +240,27 @@ export default function Dashboard({ user }: { user: User }) {
             <Profile />
           ) : (
             <>
-              <h1>{title}</h1>
-              {owner ? (
+              <div className="row spread">
+                <h1>{title}</h1>
+                <Refresh
+                  label={title.toLowerCase()}
+                  queries={[
+                    'bookings',
+                    'booking',
+                    'holds',
+                    'availability',
+                    'venues',
+                    'venue',
+                    'access',
+                    'staff',
+                    'closures',
+                    'rules',
+                  ]}
+                />
+              </div>
+              {section === 'personal' ? (
+                <BookingList />
+              ) : owner ? (
                 <OwnerVenues user={user} section={section} />
               ) : (
                 <StaffVenue user={user}>

@@ -13,7 +13,9 @@ npm ci
 npm run dev
 ```
 
-Open [http://localhost:5173](http://localhost:5173). Development defaults to **mock**. In **Sign In**, choose Customer, Owner or Staff to fill the demo credentials, then submit. The three fictional accounts use `user@example.com`, `owner@example.com` and `staff@example.com` with the shared demo password `playdemo`. Use fictional data only. Clear site data for this origin to reset the demo.
+Open [http://localhost:5173](http://localhost:5173). Development defaults to **real**. Start FastAPI first using the steps below. Customers, staff and owners must connect to the same database. Use separate browser profiles to test different accounts.
+
+For an isolated demonstration, run `VITE_API_MODE=mock npm run dev`. Demo bookings are browser-local. They do not carry into the real API. In **Sign In**, choose Customer, Owner or Staff to fill the demo credentials, then submit. The three fictional accounts use `user@example.com`, `owner@example.com` and `staff@example.com` with the shared demo password `playdemo`. Use fictional data only. Clear site data for this origin to reset the demo.
 
 Try **The Turf Club** as a customer. Select tomorrow, pick a time and hold it. Reload to check the original countdown, confirm, then open the booking. As staff, use **Quick booking** to enter the channel and caller details. As an owner, create a venue, add a court, then publish pricing before checking slots.
 
@@ -57,30 +59,38 @@ React Router loads feature screens on demand. TanStack Query owns server state. 
 
 ### Booking guarantees
 
-- The grid refreshes every 15 seconds while active and refreshes stale data on focus. Mutations invalidate related queries. Only a successful hold supplies a reservation and a quote. Only a successful confirmation followed by confirmed booking data produces the success screen.
-- Times use the venue's IANA timezone. Clock-change days show UTC offsets to distinguish repeated hours. The timer compares `expires_at` to the current clock on each tick and on focus. Prices and refunds stay in integer paise until INR formatting.
+- The grid updates on committed events, at hold expiry and at least every 15 seconds while active. Stale data refreshes on focus. Mutations invalidate related queries. Only a successful hold supplies a reservation and a quote. Only a successful confirmation followed by confirmed booking data produces the success screen.
+- All dates and schedules use Asia/Kolkata (IST), independent of the browser timezone. The timer uses the API's HTTP Date header to correct clock differences and checks active holds before discarding a receipt. Forward Date through the proxy. Prices and refunds stay in integer paise until INR formatting.
 - An in-flight hold blocks another submission for that account in the same tab across court and day changes. Use **Resume reservation** to return to the original slot. A personal hold remains personal after staff promotion.
-- The client stores the hold receipt and an unresolved confirmation request in per-tab session storage, scoped to the API and user. For assisted bookings this can include the name and phone while the outcome is uncertain. A cancellation also retains its key until success. Retry the original request in the same tab. Closing the tab clears that recovery state. Check booking history before starting over.
+- The client stores the hold receipt and unresolved confirmation in per-tab session storage scoped to the API and user. Retry the original request in the same session. Sign-out, expiry and account changes clear unresolved assisted contact details across tabs. Check booking history before repeating an uncertain request. Closing the tab clears its recovery state.
 - Confirmation and cancellation reuse their own `Idempotency-Key` after timeouts. A conflict refreshes the schedule and offers available alternatives. In-progress duplicates retain the original key. The client distinguishes the backend's current `about:blank` problems using their detail text where necessary.
-- Requests time out after 15 seconds and use credentials for the HttpOnly refresh cookie. Access tokens stay in memory. Refresh shares one promise per tab and uses Web Locks where available for cross-tab serialization. Use a modern browser with Web Locks for multiple tabs. A stale 401 cannot replay a write under another signed-in identity.
+- Ordinary requests time out after 15 seconds. Event streams reconnect within 60 seconds and have a 75-second client timeout. Requests use credentials for the HttpOnly refresh cookie. Access tokens stay in memory. Refresh shares one promise per tab and uses Web Locks where available for cross-tab serialization. Use a modern browser with Web Locks for multiple tabs. A stale 401 cannot replay a write under another signed-in identity.
 
 ### API boundaries
 
 - The signed-out real homepage shows sport searches. Venue listing and detail require authentication. The list supports cursor and limit. Location, name and sport filter loaded pages, and the selected date drives court availability. Load more to search further. Card details trigger court reads as they enter view. Discovery limits concurrent detail and availability reads to four. Only complete court results contribute a starting price. **View Slots** prefers a court with a free matching time.
 - No venue photo field or gallery endpoint exists. Generated sports imagery illustrates marketing and labelled demo records. Real venue details show the address and actual courts. There are no invented reviews or metrics.
-- The service has no user directory, staff roster or assignment list. Invite an existing customer's profile ID. They review and accept the invitation by venue ID in **Profile**. On another browser, staff enter the assigned venue ID. The client verifies access with the manager-only rules read. The server enforces access for each operation.
+- The owner dashboard lists staff and pending invitations with direct removal controls. Invite an existing customer's profile ID. They review and accept the invitation by venue ID in **Profile**. On another browser, staff enter the assigned venue ID. The client verifies access with the manager-only rules read. The server enforces access for each operation.
 - Owners can read current and numbered policies. Publishing uses raw `application/yaml` and the next version. A version conflict refreshes the active policy while keeping the draft for comparison. Review the changes and update the draft's version before resubmitting. Drafts remain in memory on the same venue's rules screen. Review example amounts before publishing. The backend determines quotes and refund amounts. Cancellation displays its calculation without implying that funds moved.
-- Availability uses polling. A server push feed, payments, recurring bookings and venue media management are outside the implemented scope.
+- Availability uses authenticated server-sent events with polling as a fallback. Payments, recurring bookings and venue media management remain outside the implemented scope.
 
 ### Refresh the generated contract
 
 Run from `Frontend/` after configuring the sibling backend. Review the snapshot and generated changes together.
 
 ```sh
-(cd ../Backend && .venv/bin/python -c 'import json; from app.main import app; print(json.dumps(app.openapi()))') > openapi.json
+(cd ../Backend && .venv/bin/python -c 'import json; from app.main import app; print(json.dumps(app.openapi(), separators=(",", ":")))') > openapi.json
 npm run api
 npm run typecheck
 ```
+
+## Live booking
+
+Use **Dashboard** for staff, invitations, calendar, venue and court controls. Staff access covers every court in their assigned venue. Select **All venues, including archived** under **Bookings** to see prior reservations. Pause immediately or schedule an IST range. Deletion archives a listing and requires no active hold, ongoing booking or future confirmed booking. Use **Edit prices** in **Pricing & Refund Rules** to update a venue or override a court. Apply the changes to the draft and publish.
+
+Authenticated screens use `GET /events` and refetch after each relevant change. Configure proxies for streaming responses without buffering. Periodic reads and the refresh buttons are also available. Use **Resume reservation** on the customer home screen to recover an unexpired hold even after losing the original tab.
+
+Staff use **My Bookings** for personal reservations across venues and **Bookings** for the assigned venue. When scheduling a closure, select one court or **All courts**. If another tab removes that court, choose again. A temporary refresh failure keeps the pricing draft open and offers a retry.
 
 ## Verification
 
@@ -94,14 +104,16 @@ npm run build
 npm run preview
 ```
 
-The browser suite launches its own Vite server in mock mode on port 5186. Leave `APP_URL` unset. CI runs these checks on pull requests and pushes to `frontend` and `main`. The four real-service tests run separately with the sibling backend. To run them on Linux as a regular user, install Bash, curl, PostgreSQL with `pg_config`, `initdb`, `pg_ctl` and `btree_gist`, plus `redis-server` and `redis-cli` on PATH. Keep ports 5188 and 5810 free.
+The browser suite launches its own Vite server in mock mode on port 5186. Leave `APP_URL` unset. CI runs these checks on pull requests and pushes to `frontend` and `main`. The real-service tests run separately with the sibling backend. To run them on Linux as a regular user, install Bash, curl, PostgreSQL with `pg_config`, `initdb`, `pg_ctl` and `btree_gist`, plus `redis-server` and `redis-cli` on PATH. Keep ports 5188 and 5810 free.
 
 ```sh
 (cd ../Backend && uv sync --locked)
 bash e2e/real.sh
 ```
 
-The script starts isolated services in a temporary directory, runs migrations and checks the owner and staff workflow. It then runs two races with independent signed-in browser contexts. It stops its own Redis instance for the second race. It checks HTTP results, the recovery UI and the booking count, then shuts down the temporary services. It does not target a project database.
+The script runs migrations and starts two API workers with isolated PostgreSQL and Redis. It checks the running OpenAPI contract, competing writes, customer recovery, owner and staff workflows, and live updates. The last race stops its own Redis instance. The script cleans up its temporary services.
+
+The **integration** CI job checks out the public `MayankKandpal03/SlotLock-backend` branch `slotlock-backend` alongside the frontend. Publish the matching backend changes first. The job requires the dashboard migration `d8a6bf957022`, personal booking filters, scheduled closure validation and per-account events. It checks generated types for drift and runs `bash e2e/real.sh`.
 
 For a comparable mobile audit, start the real-mode production preview and run the following in another terminal with Chrome available.
 
@@ -109,7 +121,25 @@ For a comparable mobile audit, start the real-mode production preview and run th
 npx lighthouse@13.9.0 http://localhost:4173/ --only-categories=performance,accessibility,best-practices,seo --chrome-flags="--headless" --output=html --output-path=/tmp/slotlock-lighthouse.html
 ```
 
-### Local results on 18 December 2026
+### Local results on 30 December 2026
+
+TypeScript, ESLint, 14 Vitest tests and the production build passed. Chromium
+passed 30 Demo and accessibility checks and 12 tests against two FastAPI
+workers with temporary PostgreSQL and Redis. These covered delayed booking
+reads on reconnect, cross-tab sign-out, hold recovery, pricing drafts and
+archived courts. The running schema and generated types matched the checked-in
+files. Hosted CI depends on the matching backend branch.
+
+### Local results on 23 December 2026
+
+TypeScript, ESLint, the production build and all 11 Vitest tests passed. Chromium
+passed 27 Demo checks and six tests against FastAPI with temporary PostgreSQL
+and Redis. The latter covered a shared hold across four signed-in screens, release
+in a second tab, a delayed response during an owner pause, IST dates in another
+browser timezone and access to archived booking history. In both booking races,
+one hold succeeded, the other returned 409 and one booking was created.
+
+### Earlier local results on 18 December 2026
 
 | Check | Result |
 | --- | --- |

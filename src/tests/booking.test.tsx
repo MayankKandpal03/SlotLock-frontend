@@ -36,6 +36,15 @@ test('keyboard selection cannot activate held, booked or expired times', async (
   await user.keyboard('{Enter}')
   expect(calls).toBe(1)
 })
+test('pricing validates the original integer tokens before YAML converts them', () => {
+  const source = (price: string) =>
+    `pricing: {base_paise: ${price}}\ncancellation: {refund_tiers: [{hours_before: 0, refund_pct: 0}]}`
+  for (const value of ['01000', '1e3', '1000.0', '0x20', '+5'])
+    expect(() => readPolicy(source(value)), value).toThrow()
+  for (const value of ['0', '1000'])
+    expect(readPolicy(source(value)).pricing.base_paise).toBe(Number(value))
+  expect(() => readPolicy(source('0').replace('refund_pct: 0', 'refund_pct: 10.0'))).toThrow()
+})
 test('published rules round-trip and invalid refund tiers are rejected', () => {
   expect(readPolicy(yamlFor(template, 3))).toEqual({ ...template, version: 3 })
   expect(() =>
@@ -70,4 +79,30 @@ test('repeated times have distinct offsets on the venue clock-change day', () =>
   expect(local('2027-11-07T01:00:00-05:00', zone)).toBe('1:00 AM -05:00')
   expect(local('2027-11-08T06:00:00Z', zone)).toBe('1:00 AM')
   expect(local('2027-11-07T05:00:00Z', 'Asia/Kolkata')).toBe('10:30 AM')
+})
+
+test('weekday prices and court windows use the same half-up rounding and reject overlaps', () => {
+  const source = `pricing:
+  base_paise: 50000
+  weekday_paise: {fri: 60000}
+  courts:
+    - court_id: 1
+      base_paise: 25000
+      weekday_paise: {fri: 1501}
+      windows:
+        - {days: [fri], from: "18:00", to: "24:00", multiplier: 2.5}
+cancellation:
+  refund_tiers: [{hours_before: 0, refund_pct: 0}]`
+  const db = load()
+  db.rules[0].body = readPolicy(source)
+  expect(times(db, db.venues[0], 1, '2027-01-01')!.slots[12].price_paise).toBe(3753)
+  expect(times(db, db.venues[0], 2, '2027-01-01')!.slots[12].price_paise).toBe(60000)
+  expect(() =>
+    readPolicy(
+      source.replace(
+        'cancellation:',
+        '        - {days: [fri], from: "19:00", to: "20:00", multiplier: 2}\ncancellation:',
+      ),
+    ),
+  ).toThrow(/overlap/i)
 })

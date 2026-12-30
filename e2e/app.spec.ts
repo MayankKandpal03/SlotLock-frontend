@@ -183,6 +183,49 @@ test('discovery limits simultaneous reads and leaves offscreen times unloaded', 
   await cards.last().scrollIntoViewIfNeeded()
   await expect(cards.last().getByText(/From ₹/)).toBeVisible()
 })
+test('a failed venue refresh keeps the rules draft until access is lost', async ({ page }) => {
+  await page.addInitScript(() => {
+    const fetch = window.fetch
+    window.fetch = (input, opts) => {
+      const status = Number(sessionStorage.getItem('venue-error'))
+      if (status && String(input).includes('/venues?'))
+        return Promise.resolve(Response.json({ detail: 'Venue refresh failed' }, { status }))
+      return fetch(input, opts)
+    }
+  })
+  await page.goto('/owner/rules')
+  await login(page, 'Owner')
+  const editor = page.getByLabel(/New version 2/)
+  const draft = (await editor.inputValue()).replace('80000', '95500')
+  await editor.fill(draft)
+  await page.evaluate(() => sessionStorage.setItem('venue-error', '503'))
+  await page.getByRole('button', { name: /Refresh pricing/i }).click()
+  await expect(page.getByText('Venue refresh failed')).toBeVisible()
+  await expect(editor).toHaveValue(draft, { timeout: 2000 })
+  await page.evaluate(() => sessionStorage.removeItem('venue-error'))
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByText('Venue refresh failed')).toHaveCount(0)
+  await expect(editor).toHaveValue(draft)
+  await page.evaluate(() => sessionStorage.setItem('venue-error', '403'))
+  await page.getByRole('button', { name: /Refresh pricing/i }).click()
+  await expect(page.getByText('Venue refresh failed')).toBeVisible()
+  await expect(editor).toHaveCount(0)
+})
+
+test('venue addresses allow 300 characters independently of the name', async ({ page }) => {
+  await page.goto('/owner/venues')
+  await login(page, 'Owner')
+  const address = page.getByLabel('Address')
+  const submit = page.getByRole('button', { name: 'Create venue' })
+  for (const length of [100, 101, 300, 301]) {
+    await page.getByLabel('Venue name').fill('Address ' + length)
+    await address.fill('a'.repeat(length))
+    await submit.click()
+    if (length <= 300) await expect(address).toHaveValue('', { timeout: 2500 })
+    else await expect(page.getByText(/300 characters/i)).toBeVisible()
+  }
+})
+
 test('a server validation failure leaves pricing YAML editable', async ({ page }) => {
   await page.addInitScript(() => {
     const fetch = window.fetch
@@ -217,7 +260,7 @@ test('429 disables resubmission and release frees the slot', async ({ page }) =>
     const fetch = window.fetch
     let limit = true
     window.fetch = async (input, options) => {
-      if (limit && String(input).endsWith('/holds')) {
+      if (limit && options?.method === 'POST' && String(input).endsWith('/holds')) {
         limit = false
         return Response.json(
           { detail: 'Too many requests' },
@@ -258,6 +301,10 @@ test('lost response retries with the same key after reload', async ({ page }) =>
     if (r.url().endsWith('/confirm')) keys.push(r.headers()['idempotency-key'])
   })
   await pick(page)
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await page.getByRole('link', { name: 'Sign In' }).click()
+  await login(page)
+  await page.getByRole('link', { name: /Resume reservation/ }).click()
   await page.getByRole('button', { name: 'Confirm booking' }).click()
   await expect(page.getByText(/Confirmation is unresolved/)).toBeVisible()
   await page.reload()
@@ -303,7 +350,7 @@ test('cooldown follows the account when switching courts', async ({ page }) => {
   await page.addInitScript(() => {
     const fetch = window.fetch
     window.fetch = async (input, opts) =>
-      String(input).endsWith('/holds')
+      opts?.method === 'POST' && String(input).endsWith('/holds')
         ? Response.json(
             { detail: 'Too many requests' },
             { status: 429, headers: { 'Retry-After': '30' } },
@@ -476,4 +523,138 @@ test('changing day or court keeps the time grid steady and clears the old select
     await expect(available).toBeEnabled()
     await expect(hold).toBeDisabled()
   }
+})
+
+test('the schedule keeps a single day and its scroll position while courts load', async ({
+  page,
+}) => {
+  await page.goto('/login')
+  await login(page, 'Owner')
+  const schedule = page.locator('.schedule')
+  await expect(schedule).toHaveAttribute('aria-busy', 'false')
+  const rows = schedule.locator('tbody tr')
+  const count = await rows.count()
+  expect(count).toBeGreaterThan(0)
+  await schedule.evaluate((el) => {
+    el.scrollTop = 220
+  })
+  const scroll = await schedule.evaluate((el) => el.scrollTop)
+  expect(scroll).toBeGreaterThan(0)
+  await page.evaluate(() => {
+    const fetch = window.fetch
+    window.fetch = async (input, options) => {
+      if (String(input).includes('/courts/2/availability?'))
+        await new Promise<void>((resolve) =>
+          window.addEventListener('release-grid', () => resolve(), { once: true }),
+        )
+      return fetch(input, options)
+    }
+  })
+  const early = page.waitForResponse((r) =>
+    r.url().includes('/courts/1/availability?date=2035-01-01'),
+  )
+  await page.getByLabel('Schedule date').fill('2035-01-01')
+  await early
+  await expect(schedule).toHaveAttribute('aria-busy', 'true')
+  await expect(rows).toHaveCount(count)
+  await expect(schedule.locator('table')).toHaveAttribute('inert', '')
+  await page.evaluate(() => window.dispatchEvent(new Event('release-grid')))
+  await expect(schedule).toHaveAttribute('aria-busy', 'false')
+  await expect(rows).toHaveCount(count)
+  expect(await schedule.evaluate((el) => el.scrollTop)).toBe(scroll)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await schedule.evaluate((el) => {
+    el.scrollTop = 230
+  })
+  await page.getByLabel('Choose court').selectOption('3')
+  await expect(schedule).toHaveAttribute('aria-busy', 'false')
+  expect(await schedule.evaluate((el) => el.scrollTop)).toBe(230)
+})
+
+test('dashboard manages staff, scheduled closures, pauses and archiving', async ({ page }) => {
+  await page.goto('/login')
+  await login(page, 'Owner')
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
+  await page.getByRole('button', { name: 'Remove staff Kabir' }).click()
+  await page.getByRole('button', { name: 'Remove staff', exact: true }).click()
+  await expect(page.getByText('No staff or outstanding invitations.')).toBeVisible()
+  await page.getByLabel('Schedule date').fill('2035-01-02')
+  await page.getByRole('button', { name: 'Pause bookings for Turf 1' }).click()
+  await expect(page.locator('.blocktime').first()).toHaveAttribute('data-state', 'Closed')
+  await page.getByRole('button', { name: 'Resume Turf 1' }).click()
+  await expect(page.locator('.blocktime').first()).toHaveAttribute('data-state', 'Available')
+  await page.getByLabel('Close from').fill('2035-01-02T06:30')
+  await page.getByLabel('Reopen at').fill('2035-01-02T07:00')
+  await expect(page.getByRole('button', { name: 'Schedule closure' })).toBeDisabled()
+  await page.getByLabel('Close bookings for').selectOption({ label: 'All courts' })
+  await page.getByRole('button', { name: 'Schedule closure' }).click()
+  await expect(page.locator('.blocktime').first()).toHaveAttribute('data-state', 'Closed')
+  await page.getByRole('button', { name: 'Remove closure' }).click()
+  await expect(page.locator('.blocktime').first()).toHaveAttribute('data-state', 'Available')
+  await page.getByLabel('Current venue').selectOption('2')
+  await page.getByRole('button', { name: 'Delete court Court 1' }).click()
+  await page.getByRole('button', { name: 'Delete court', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Delete court Court 1' })).toHaveCount(0)
+  await page.getByRole('button', { name: /Delete venue Smash/ }).click()
+  await page.getByRole('button', { name: 'Delete venue', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'The Turf Club' })).toBeVisible()
+})
+
+test('a venue stays browsable after its final court is removed', async ({ page }) => {
+  await page.goto('/login')
+  await login(page, 'Owner')
+  await page.getByLabel('Current venue').selectOption('2')
+  for (const n of [1, 2, 3]) {
+    const remove = page.getByRole('button', { name: 'Delete court Court ' + n })
+    await remove.click()
+    await page.getByRole('button', { name: 'Delete court', exact: true }).click()
+    await expect(remove).toHaveCount(0)
+  }
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await page.getByRole('link', { name: 'Sign In' }).click()
+  await login(page)
+  await expect(page.getByRole('article').filter({ hasText: 'Smash Court Arena' })).toContainText(
+    'No courts listed',
+  )
+})
+
+test('edit weekday and court rates without typing YAML', async ({ page }) => {
+  await page.goto('/login')
+  await login(page, 'Owner')
+  await page.getByRole('link', { name: 'Pricing & Refund Rules' }).click()
+  await page.getByRole('button', { name: 'Edit prices' }).click()
+  const sheet = page.getByRole('dialog')
+  await sheet.getByLabel('Pricing scope').selectOption('1')
+  await sheet.getByLabel('Mon (₹)').fill('525.50')
+  await sheet.getByRole('button', { name: 'Add window' }).click()
+  const second = sheet.getByRole('group', { name: 'Window 2', exact: true })
+  await second.getByRole('checkbox', { name: 'mon' }).check()
+  await second.getByLabel('Multiplier').fill('1.2')
+  await sheet.getByRole('button', { name: 'Apply to draft' }).click()
+  await expect(sheet).not.toBeVisible()
+  await page.getByRole('button', { name: 'Publish new version' }).click()
+  await page.getByRole('button', { name: 'Confirm publication' }).click()
+  await expect(page.getByText('₹525.50')).toBeVisible()
+  await page.goto('/owner/quick?date=2035-01-01&court=1')
+  await expect(page.getByRole('button', { name: /6:00 PM Available/ })).toContainText('₹630.60')
+})
+
+test('signed-in home, venue search sizes and manual refresh', async ({ page }) => {
+  await page.setViewportSize({ width: 2560, height: 1440 })
+  await page.goto('/login')
+  await login(page)
+  await page.getByRole('link', { name: 'SlotLock home' }).click()
+  await expect(page.getByRole('heading', { name: 'Upcoming bookings' })).toBeVisible()
+  await expect(page.getByText(/For Venue Owners|List Your Venue/i)).toHaveCount(0)
+  const field = page.getByPlaceholder('Enter city or area')
+  expect(
+    await field.evaluate((el) => parseFloat(getComputedStyle(el).fontSize)),
+  ).toBeLessThanOrEqual(18)
+  const reload = page.getByRole('button', { name: 'Refresh venues' })
+  await reload.click()
+  await expect(reload).toBeEnabled()
+  await page.setViewportSize({ width: 360, height: 800 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
+  await page.goto('/list-venue')
+  await expect(page).toHaveURL(/venues$/)
 })

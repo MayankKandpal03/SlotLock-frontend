@@ -49,10 +49,10 @@ export function DateStrip({
         >
           <ChevronLeft />
         </button>
-        <div className="date-scroll" key={start}>
-          {Array.from({ length: 7 }, (_, i) => shift(start, i)).map((d) => (
+        <div className="date-scroll">
+          {Array.from({ length: 7 }, (_, i) => shift(start, i)).map((d, i) => (
             <button
-              key={d}
+              key={i}
               title={format(parseISO(d), 'EEEE, d MMMM yyyy')}
               aria-pressed={d === value}
               disabled={d < today || d > '9998-12-31'}

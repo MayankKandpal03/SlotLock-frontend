@@ -2,9 +2,8 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { motion, useReducedMotion } from 'motion/react'
 import { ArrowRight } from 'lucide-react'
-import { Brand, Header, OwnerLink } from '@/components/layout/Header'
+import { Brand, Header } from '@/components/layout/Header'
 import { Button } from '@/components/ui/button'
-import { useSession } from '@/features/auth/session'
 import { VenueSearch } from '@/features/venues/Search'
 import { mock } from '@/lib/api/client'
 const Featured = lazy(() =>
@@ -99,7 +98,6 @@ export default function Landing() {
   const ref = useRef<HTMLDivElement>(null)
   const [step, set] = useState(0)
   const reduced = useReducedMotion()
-  const { data: user } = useSession()
   useEffect(() => {
     if (reduced) return
     let cleanup: (() => void) | undefined
@@ -151,14 +149,14 @@ export default function Landing() {
                   </Link>
                 </Button>
                 <Button asChild variant="glass">
-                  <OwnerLink user={user} />
+                  <Link to="/register?role=owner">List Your Venue</Link>
                 </Button>
               </div>
             </div>
             <VenueSearch />
           </div>
         </section>
-        {user || mock ? (
+        {mock ? (
           <Suspense
             fallback={
               <section className="wrap featured">
@@ -182,7 +180,7 @@ export default function Landing() {
               </p>
               <p>Invite reception staff and publish your own pricing and refund rules.</p>
               <Button asChild variant="lime">
-                <OwnerLink user={user} />
+                <Link to="/register?role=owner">List Your Venue</Link>
               </Button>
             </div>
             <div className="preview">

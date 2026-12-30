@@ -2,9 +2,10 @@ import { lazy, Suspense, useEffect } from 'react'
 import { Routes, Route, Link, Navigate, Outlet, useLocation } from 'react-router-dom'
 import { motion } from 'motion/react'
 import { ErrorState, Loading } from '@/components/shared/Feedback'
-import { Header, SignOut } from '@/components/layout/Header'
+import { Header } from '@/components/layout/Header'
 import { home, useSession } from '@/features/auth/session'
 import type { User } from '@/lib/api/client'
+import { useLiveUpdates } from '@/lib/api/live'
 import Landing from '@/routes/Landing'
 const Auth = lazy(() => import('@/features/auth/Auth'))
 const Venues = lazy(() => import('@/features/venues/Venues'))
@@ -22,6 +23,7 @@ function AfterLogin({ user }: { user: User }) {
     next &&
     !next.includes('\\') &&
     (next === '/hold' ||
+      (user.role === 'staff' && next === '/bookings') ||
       /^\/bookings\/\d+($|\?)/.test(next) ||
       (user.role === 'user' && /^\/(venues|bookings|profile)([/?]|$)/.test(next)) ||
       (user.role !== 'user' && next.split('/')[1]?.split('?')[0] === user.role))
@@ -31,6 +33,8 @@ function Protected() {
   const { data: user } = useSession()
   const { pathname, search } = useLocation()
   if (!user) return <Navigate replace to={'/login?next=' + encodeURIComponent(pathname + search)} />
+  if (pathname === '/bookings' && user.role === 'staff')
+    return <Navigate replace to="/staff/personal" />
   if (pathname === '/hold' || pathname.startsWith('/bookings/'))
     return (
       <>
@@ -52,6 +56,7 @@ function Protected() {
 }
 export default function App() {
   const { data: user, isPending, error, refetch } = useSession()
+  useLiveUpdates(user?.id)
   const { pathname, hash } = useLocation()
   useEffect(() => {
     if (!hash) window.scrollTo(0, 0)
@@ -76,38 +81,26 @@ export default function App() {
       {error && <ErrorState error={error} retry={() => refetch()} />}
       <Suspense fallback={loading}>
         <motion.div
-          key={pathname}
+          key={pathname.match(/^\/(owner|staff)(?=\/|$)/)?.[0] ?? pathname}
           initial={{ opacity: 0.85 }}
           animate={{ opacity: 1 }}
           transition={{ duration: 0.25 }}
         >
           <Routes>
-            <Route
-              path="/"
-              element={
-                user && user.role !== 'user' ? <Navigate replace to={home(user)} /> : <Landing />
-              }
-            />
+            <Route path="/" element={user ? <Navigate replace to={home(user)} /> : <Landing />} />
             <Route
               path="/list-venue"
               element={
-                user ? (
-                  <main id="main" className="page stack">
-                    <h1>List Your Venue</h1>
-                    <p>
-                      Venue listings require an owner account. Sign out to register or sign in as an
-                      owner.
-                    </p>
-                    <div className="row">
-                      <SignOut /> Sign out
-                    </div>
-                    <Link to={home(user)} className="textlink">
-                      Back to my account
-                    </Link>
-                  </main>
-                ) : (
-                  <Navigate to="/register?role=owner" replace />
-                )
+                <Navigate
+                  replace
+                  to={
+                    user
+                      ? user.role === 'owner'
+                        ? '/owner/venues'
+                        : home(user)
+                      : '/register?role=owner'
+                  }
+                />
               }
             />
             <Route path="/login" element={user ? <AfterLogin user={user} /> : <Auth />} />

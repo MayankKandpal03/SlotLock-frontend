@@ -10,6 +10,20 @@ test('deadline is absolute and clamps at zero', () => {
   expect(remaining(5000, 3900)).toBe(2)
   expect(remaining(5000, 7000)).toBe(0)
 })
+test.each([-6, 6])('server deadlines ignore a clock skew of %i minutes', async (minutes) => {
+  const fixed = Date.parse('2030-01-02T18:29:00Z')
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(fixed + minutes * 60000)
+  try {
+    vi.stubGlobal('fetch', async () =>
+      Response.json({ id: 1 }, { headers: { Date: new Date(fixed).toUTCString() } }),
+    )
+    await api.me()
+    expect(remaining(fixed + 300000)).toBe(300)
+    expect(day('Asia/Kolkata')).toBe('2030-01-02')
+  } finally {
+    clock.mockRestore()
+  }
+})
 test('one rotation covers simultaneous 401s', async () => {
   let count = 0
   const user = { id: 1, role: 'user' }

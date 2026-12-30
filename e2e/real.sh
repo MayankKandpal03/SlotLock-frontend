@@ -28,7 +28,7 @@ run_backend(){
 }
 (run_backend alembic -c "$backend/alembic.ini" upgrade head)
 # exec keeps the uvicorn PID under the cleanup trap.
-(run_backend uvicorn app.main:app --port 5810 --no-access-log) &
+(run_backend uvicorn app.main:app --port 5810 --workers 2 --no-access-log) &
 service=$!
 cd "$front"
 VITE_API_MODE=real VITE_API_URL="$api" node_modules/.bin/vite --host 127.0.0.1 --port 5188 --strictPort &
@@ -38,4 +38,4 @@ for i in {1..60}; do
  sleep .25
 done
 kill -0 "$service" "$web" "$redis"
-APP_URL="$site" RACE_API="$api" RACE_SOCKET="$temp/redis.sock" node_modules/.bin/playwright test e2e/race.spec.ts
+APP_URL="$site" RACE_API="$api" RACE_SOCKET="$temp/redis.sock" node_modules/.bin/playwright test e2e/race.spec.ts "$@"
