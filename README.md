@@ -43,9 +43,24 @@ Check that `postgres` and `redis` both report `ok`. A degraded Redis result stil
 
 **Password recovery** starts at **Sign In → Forgot password?** Set the backend's `APP_URL` to the frontend origin and configure SMTP. A missing SMTP host returns 503. Real reset links open `/reset-password` and are single use. The browser removes the token from the address bar, so reopen the email link if you reload the form. Avoid logging reset query strings at the web server. Demo mode offers a simulated link in the same tab and sends no mail.
 
-Mock mode starts MSW on the same origin under `/mock-api`. It stores fictional data in browser storage and simulates responses for the UI. It cannot verify inter-process locking. Real mode calls FastAPI directly and surfaces outages. The app never switches to demo data in response to a failed real request.
+Mock mode starts MSW on the same origin under `/mock-api`. It stores fictional data in browser storage and simulates responses for the UI. It cannot verify inter-process locking. Real mode calls FastAPI and surfaces outages. The app never switches to demo data in response to a failed real request.
 
 For deployment, build with `VITE_API_MODE=real` and the correct HTTPS API URL. Vite embeds these public settings at build time. Keep secrets out of them. Serve `dist/` at the origin root, with SPA fallback to `index.html` for client routes. Use HTTPS with secure, same-site cookies and the deployed web origin in CORS. A build with neither variable set uses the real API on localhost. An explicit mock setting also applies to builds.
+
+## Deploy on Vercel with a Railway API
+
+Use the Vite preset, `npm run build` and output directory `dist`. Add the following production variables in Vercel. Replace the example origin with the Railway backend's public HTTPS origin, without a trailing slash or path.
+
+```dotenv
+VITE_API_MODE=real
+VITE_API_URL=/api
+VITE_SAME_ORIGIN_AUTH=true
+RAILWAY_API_ORIGIN=https://your-backend.up.railway.app
+```
+
+[Vercel routes](vercel.json) use [environment variables in destinations](https://vercel.com/docs/project-configuration/vercel-json#using-environment-variables-in-routes) to forward `/auth/*` unchanged and strip `/api` from other API requests. This keeps the secure refresh cookie on the browser's origin at `/auth`. Other extensionless paths load the React app. Leave `VITE_SAME_ORIGIN_AUTH` unset for local development with a direct API URL.
+
+On Railway, set `COOKIE_SECURE=true` and set both `APP_URL` and `CORS_ORIGINS` to your exact production frontend origin without a trailing slash. Keep the database, Redis, signing and mail credentials on Railway. Redeploy after changing variables. Check `/api/readyz` on the frontend domain, then sign in, reload `/profile` and sign out.
 
 ## Where to look
 

@@ -1,0 +1,17 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "routes": [
+    {
+      "src": "/auth/(.*)",
+      "dest": "${RAILWAY_API_ORIGIN}/auth/$1",
+      "env": ["RAILWAY_API_ORIGIN"]
+    },
+    {
+      "src": "/api/(.*)",
+      "dest": "${RAILWAY_API_ORIGIN}/$1",
+      "env": ["RAILWAY_API_ORIGIN"]
+    },
+    { "src": "^/[^.]*$", "dest": "/index.html" }
+  ]
+}

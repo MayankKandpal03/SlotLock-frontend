@@ -2,6 +2,30 @@ import { test, expect, vi, afterEach } from 'vitest'
 import { api, Problem } from '@/lib/api/client'
 import { day, money, remaining } from '@/lib/utils/time'
 afterEach(() => vi.unstubAllGlobals())
+test.each([
+  ['real', 'true', '/auth/sessions', '/api/me'],
+  ['real', 'false', '/api/auth/sessions', '/api/me'],
+  ['mock', 'true', '/mock-api/auth/sessions', '/mock-api/me'],
+])('routes %s requests with same-origin auth set to %s', async (mode, sameOrigin, sessions, me) => {
+  vi.resetModules()
+  vi.stubEnv('VITE_API_MODE', mode)
+  vi.stubEnv('VITE_API_URL', '/api')
+  vi.stubEnv('VITE_SAME_ORIGIN_AUTH', sameOrigin)
+  try {
+    const { api: client } = await import('@/lib/api/client')
+    const paths: string[] = []
+    vi.stubGlobal('fetch', async (url: string) => {
+      paths.push(url)
+      return Response.json({})
+    })
+    await client.sessions(new AbortController().signal)
+    await client.me()
+    expect(paths).toEqual([sessions, me])
+  } finally {
+    vi.unstubAllEnvs()
+    vi.resetModules()
+  }
+})
 test('paise and venue day do not depend on device settings', () => {
   expect(money(102550)).toBe('₹1,025.50')
   expect(day('Asia/Kolkata', '2027-01-01T21:30:00Z')).toBe('2027-01-02')

@@ -11,6 +11,8 @@ export const mock = import.meta.env.VITE_API_MODE === 'mock'
 export const base = mock
   ? '/mock-api'
   : (import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/$/, '')
+// The refresh cookie is scoped to /auth. Keep that path when the proxy preserves it.
+const authBase = !mock && import.meta.env.VITE_SAME_ORIGIN_AUTH === 'true' ? '' : base
 export const sessionKey = 'slotlock.session.' + base
 export const expired = 'Your reservation has expired. Please select a slot again.'
 export const taken = 'Someone just booked this slot. Here are the next available times.'
@@ -77,7 +79,8 @@ async function send<T>(path: string, opts: Options = {}, retry = true): Promise<
   let data
   const started = performance.now()
   try {
-    result = await fetch(base + path, {
+    const prefix = path.startsWith('/auth/') ? authBase : base
+    result = await fetch(prefix + path, {
       method: opts.method ?? (opts.body === undefined ? 'GET' : 'POST'),
       signal,
       credentials: 'include',
