@@ -30,6 +30,40 @@ test('the checked-in contract matches the running API', async ({ request }) => {
   expect(await response.json()).toEqual(schema)
 })
 
+test('review and revoke other browser sessions without losing the current login', async ({
+  page,
+  request,
+}) => {
+  const password = await register(page, 'sessionplayer')
+  const login = async () => {
+    const response = await request.post(api + '/auth/login', {
+      data: { email: 'sessionplayer@example.com', password },
+    })
+    expect(response.ok()).toBeTruthy()
+    return { Authorization: 'Bearer ' + (await response.json()).access_token }
+  }
+  const first = await login()
+  await page.goto('/profile')
+  await expect(page.getByText('This browser')).toBeVisible()
+  const remove = page.getByRole('button', { name: /Sign out session on/ })
+  await remove.click()
+  await page.keyboard.press('Escape')
+  await expect(remove).toBeFocused()
+  await remove.click()
+  await page.getByRole('button', { name: 'Confirm sign out' }).click()
+  await expect(remove).toHaveCount(0)
+  expect((await request.get(api + '/me', { headers: first })).status()).toBe(401)
+  const other = await login()
+  await login()
+  await page.getByRole('button', { name: 'Refresh sessions' }).click()
+  await page.getByRole('button', { name: 'Sign out all other sessions' }).click()
+  await page.getByRole('button', { name: 'Confirm sign out' }).click()
+  await expect(remove).toHaveCount(0)
+  expect((await request.get(api + '/me', { headers: other })).status()).toBe(401)
+  await page.reload()
+  await expect(page.getByText('This browser')).toBeVisible()
+})
+
 test('only one concurrent confirmation and one cancellation commit', async ({ page, request }) => {
   await register(page, 'raceowner', true)
   await setupVenue(page)

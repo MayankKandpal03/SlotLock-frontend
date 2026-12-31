@@ -1,6 +1,5 @@
 import { type ComponentProps, type ReactNode, useId, useRef } from 'react'
 import { AlertCircle } from 'lucide-react'
-import { motion } from 'motion/react'
 import { Button } from '@/components/ui/button'
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -76,11 +75,13 @@ export function Sheet({
   title,
   description,
   close,
+  focusAfterClose,
   children,
 }: {
   title: string
   description: string
   close: () => void
+  focusAfterClose?: () => HTMLElement | null
   children: ReactNode
 }) {
   const opener = useRef(document.activeElement)
@@ -93,22 +94,20 @@ export function Sheet({
     >
       <DialogContent
         onCloseAutoFocus={(event) => {
-          if (opener.current instanceof HTMLElement && opener.current.isConnected) {
+          const destination = focusAfterClose?.()
+          if (destination) {
             event.preventDefault()
-            opener.current.focus()
+            destination.focus({ preventScroll: true })
+            destination.scrollIntoView({ block: 'start', behavior: 'instant' })
+          } else if (opener.current instanceof HTMLElement && opener.current.isConnected) {
+            event.preventDefault()
+            opener.current.focus({ preventScroll: true })
           }
         }}
       >
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>{description}</DialogDescription>
-        <motion.div
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.22 }}
-          className="stack"
-        >
-          {children}
-        </motion.div>
+        <div className="stack sheet-content">{children}</div>
       </DialogContent>
     </Dialog>
   )

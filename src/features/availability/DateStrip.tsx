@@ -58,7 +58,8 @@ export function DateStrip({
               disabled={d < today || d > '9998-12-31'}
               onClick={() => select(d)}
             >
-              {format(parseISO(d), 'EEE')} <strong>{format(parseISO(d), 'd MMM')}</strong>
+              {d === today ? 'Today' : format(parseISO(d), 'EEE')}{' '}
+              <strong>{format(parseISO(d), 'd MMM')}</strong>
             </button>
           ))}
         </div>

@@ -37,7 +37,7 @@ export function HoldCountdown({ seconds }: { seconds: number }) {
           strokeDashoffset={300 - Math.min(seconds, 300)}
         />
       </svg>
-      <b role="timer">
+      <b role="timer" aria-label="Time remaining" aria-live="off">
         {String(Math.floor(seconds / 60)).padStart(2, '0')}:{String(seconds % 60).padStart(2, '0')}
       </b>
       <span role="status">
@@ -172,6 +172,11 @@ function Active({ hold, uid }: { hold: Receipt; uid: number }) {
         {pending ? 'Check confirmation' : terminal === expired ? 'Hold expired' : 'Slot on hold'}
       </h1>
       <HoldCountdown seconds={seconds} />
+      {!terminal && !pending && (
+        <p className="hold-note">
+          Confirm before the timer ends. After that, the slot becomes available again.
+        </p>
+      )}
       <Summary
         venue={hold.venue}
         court={hold.court}

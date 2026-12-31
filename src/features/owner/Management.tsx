@@ -39,7 +39,7 @@ export function Stats({ v }: { v: Venue }) {
   return (
     <div className="dashboard-stats">
       {counts.map(([label, n, path]) => (
-        <Link key={label} className="panel" to={'/owner/' + path}>
+        <Link key={label} to={'/owner/' + path}>
           <strong>{n ?? '–'}</strong>
           {label}
         </Link>

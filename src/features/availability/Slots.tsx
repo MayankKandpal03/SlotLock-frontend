@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useRef, useLayoutEffect } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   keepPreviousData,
@@ -108,7 +108,7 @@ export function Summary({
         {venue.name} · {court.name}
       </strong>
       <p>{local(slot.start, venue.timezone, 'EEE, d MMM yyyy')}</p>
-      <p>
+      <p className="time-range">
         {local(slot.start, venue.timezone)} – {local(slot.end, venue.timezone)} ·{' '}
         {court.slot_minutes} min
       </p>
@@ -150,6 +150,24 @@ function AvailabilityGrid({
       (availability.data.court_id !== court.id || availability.data.date !== date))
   const slots = availability.data?.slots ?? []
   const selected = switching ? undefined : slots.find((s) => s.start === start && free(s, now))
+  const layout = useRef<HTMLDivElement>(null)
+  const selectedStart = selected?.start
+  useLayoutEffect(() => {
+    if (!selectedStart || !layout.current) return
+    const active = layout.current.querySelector<HTMLElement>('.slot[aria-pressed=true]')
+    const summary = layout.current.querySelector<HTMLElement>('.bookingbar')
+    if (!active || !summary) return
+    const rect = active.getBoundingClientRect()
+    const docked = getComputedStyle(summary).position === 'fixed'
+    const bottom = docked ? summary.getBoundingClientRect().top : window.innerHeight
+    // Keep the selection between the sticky navigation and the newly opened summary.
+    if (rect.top < 88 || rect.bottom > bottom - 10) {
+      window.scrollBy({
+        top: rect.top - Math.max(88, (bottom + 80 - rect.height) / 2),
+        behavior: 'instant',
+      })
+    }
+  }, [selectedStart])
   // Switching days or courts remounts this grid while the reservation can still be in flight.
   const mutationKey = ['hold', user.id]
   const reserving = useIsMutating({ mutationKey }) > 0
@@ -213,7 +231,7 @@ function AvailabilityGrid({
     }
   }
   return (
-    <div className="slotlayout">
+    <div className="slotlayout" ref={layout}>
       <section className="stack" aria-busy={switching}>
         <div className="row spread">
           <p className="muted">
@@ -300,6 +318,15 @@ function AvailabilityGrid({
         data-chosen={!!selected || !!resumeOnly || reserving}
       >
         <h3>Booking summary</h3>
+        <span className="sr-only" role="status">
+          {selected && !resumeOnly
+            ? court.name +
+              ' · ' +
+              local(selected.start, zone) +
+              ' selected, ' +
+              money(selected.price_paise)
+            : ''}
+        </span>
         {holds.error && <ErrorState error={holds.error} retry={() => holds.refetch()} />}
         {pending ? (
           <Button asChild>
@@ -331,7 +358,7 @@ function AvailabilityGrid({
               <LockKeyhole data-icon="inline-start" />
               {reserving ? 'Reserving…' : 'Hold Slot'}
             </Button>
-            <p className="muted">Reserve for up to 5 minutes. Confirm to finish booking.</p>
+            <p className="muted">Hold for up to 5 minutes, then confirm.</p>
           </>
         )}
       </aside>
@@ -383,8 +410,8 @@ export default function Slots() {
   const id = Number(useParams().id)
   const { data: v, error, refetch } = useVenue(id)
   return (
-    <div className="page stack">
-      <Link className="row" to="/venues">
+    <div className="page stack court-page">
+      <Link className="row back-link" to="/venues">
         <ArrowLeft />
         Explore Venues
       </Link>

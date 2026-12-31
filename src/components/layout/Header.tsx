@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react'
+import { useState, useRef } from 'react'
 import { Link, NavLink } from 'react-router-dom'
-import { Moon, Sun, Monitor, ArrowRight, Menu, LogOut } from 'lucide-react'
+import { Moon, Sun, Monitor, ArrowUpRight, Menu, LogOut } from 'lucide-react'
 import { useMutation } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -12,8 +12,8 @@ import { cn } from '@/lib/utils'
 export function Brand() {
   return (
     <Link to="/" className="brand" aria-label="SlotLock home">
-      <img src="/mark.svg" width="54" height="35" alt="" />
-      SlotLock
+      <img src="/mark.svg" width="50" height="48" alt="" />
+      <span>SlotLock</span>
     </Link>
   )
 }
@@ -70,14 +70,8 @@ export function Header({ marketing = false }: { marketing?: boolean }) {
   const { data: user } = useSession()
   const invitations = useInvitations(user?.role === 'user' ? user.id : undefined)
   const count = invitations.isSuccess ? invitations.data.length : 0
-  const [solid, set] = useState(scrollY > 24)
   const [menu, toggle] = useState(false)
-  useEffect(() => {
-    if (!marketing) return
-    const check = () => set(scrollY > 24)
-    window.addEventListener('scroll', check)
-    return () => window.removeEventListener('scroll', check)
-  }, [marketing])
+  const destination = useRef<HTMLElement | null>(null)
   const links =
     !marketing && user && user.role !== 'user' ? (
       <Link to={home(user)}>Back to schedule</Link>
@@ -107,30 +101,53 @@ export function Header({ marketing = false }: { marketing?: boolean }) {
   ) : (
     <>
       <Link to="/login">Sign In</Link>
-      <Button asChild variant="lime">
+      <Button asChild>
         <Link to="/register">
-          Get Started <ArrowRight />
+          Get Started <ArrowUpRight />
         </Link>
       </Button>
     </>
   )
   return (
-    <header className={cn('top', marketing && 'marketing', solid && 'solid')}>
+    <header className={cn('top', marketing && 'marketing')}>
       <div className="wrap topinner">
         <Brand />
-        <nav>{links}</nav>
+        <nav aria-label="Main">{links}</nav>
         <div className="tools">
           {!marketing && mock && <span className="mock">Demo</span>}
           <Theme />
           <div className="actions">{actions}</div>
-          <button className="icon menu" aria-label="Open menu" onClick={() => toggle(true)}>
+          <button
+            className="icon menu"
+            aria-label="Open menu"
+            aria-haspopup="dialog"
+            aria-expanded={menu}
+            onClick={() => {
+              destination.current = null
+              toggle(true)
+            }}
+          >
             <Menu />
           </button>
         </div>
       </div>
       {menu && (
-        <Sheet title="SlotLock" description="One slot, one booking." close={() => toggle(false)}>
-          <nav className="mobilelinks" onClick={() => toggle(false)}>
+        <Sheet
+          title="SlotLock"
+          description="One slot, one booking."
+          focusAfterClose={() => destination.current}
+          close={() => toggle(false)}
+        >
+          <nav
+            aria-label="Mobile"
+            className="mobilelinks"
+            onClick={(event) => {
+              const link = event.target instanceof Element && event.target.closest('a')
+              if (link && link.hash)
+                destination.current = document.getElementById(link.hash.slice(1))
+              toggle(false)
+            }}
+          >
             {links}
             {actions}
           </nav>

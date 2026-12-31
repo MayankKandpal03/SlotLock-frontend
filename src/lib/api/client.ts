@@ -202,6 +202,11 @@ export const api = {
       expire(true)
     }),
   me: (signal?: AbortSignal) => send<User>('/me', { signal }),
+  sessions: (signal: AbortSignal) =>
+    send<Schema['RefreshSessionResponse'][]>('/auth/sessions', { signal }),
+  revokeSession: (id: string) =>
+    send<void>('/auth/sessions/' + encodeURIComponent(id), { method: 'DELETE' }),
+  logoutOthers: () => send<void>('/auth/logout_others', { method: 'POST' }),
   venues: (cursor: string | null, signal: AbortSignal, limit = 6, mine = false) =>
     send<Schema['VenuePage']>('/venues' + query({ cursor, limit, mine: mine || undefined }), {
       signal,

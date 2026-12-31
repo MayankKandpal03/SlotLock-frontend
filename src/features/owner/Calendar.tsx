@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from 'react'
+import { useEffect, useState, useRef, type ReactNode, type KeyboardEvent } from 'react'
 import { useQueries } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
 import { ChevronLeft, ChevronRight, Clock, Plus, LockKeyhole } from 'lucide-react'
@@ -10,6 +10,27 @@ import { Button } from '@/components/ui/button'
 import { Sheet, ErrorState, Blank, Loading } from '@/components/shared/Feedback'
 import { validDate } from '@/features/availability/DateStrip'
 type Cell = { court: Court; slot: Slot; booking?: Booking }
+// Keep the native table semantics and tab order. Arrows skip unavailable actions.
+function moveFocus(event: KeyboardEvent<HTMLTableElement>) {
+  const target = event.target
+  if (!(target instanceof HTMLButtonElement) || event.altKey || event.metaKey || event.ctrlKey)
+    return
+  const td = target.closest('td')
+  const tr = td?.parentElement
+  if (!td || !(tr instanceof HTMLTableRowElement)) return
+  const dx = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
+  const dy = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
+  if (!dx && !dy) return
+  event.preventDefault()
+  const rows = event.currentTarget.rows
+  for (let y = tr.rowIndex + dy, x = td.cellIndex + dx; rows[y]?.cells[x]; y += dy, x += dx) {
+    const button = rows[y].cells[x].querySelector<HTMLButtonElement>('button:enabled')
+    if (button) {
+      button.focus()
+      return
+    }
+  }
+}
 function useNarrow() {
   const [match, set] = useState(() => matchMedia('(max-width:700px)').matches)
   useEffect(() => {
@@ -24,10 +45,12 @@ export default function Calendar({
   venue: v,
   root,
   overview,
+  context,
 }: {
   venue: Venue
   root: string
   overview: boolean
+  context: ReactNode
 }) {
   const zone = v.timezone
   const today = day(zone)
@@ -64,11 +87,13 @@ export default function Calendar({
     if (!el || !loaded || positioned.current) return
     positioned.current = true
     const current = el.querySelector<HTMLElement>('[aria-current=time]')
-    el.scrollTop = current
-      ? (current.previousElementSibling instanceof HTMLElement
-          ? current.previousElementSibling.offsetTop
-          : current.offsetTop) - (el.querySelector('thead')?.clientHeight || 0)
-      : 0
+    const row = current?.previousElementSibling ?? current
+    const head = el.querySelector('thead')
+    if (row && head)
+      el.scrollTop = Math.max(
+        0,
+        row.getBoundingClientRect().top - head.getBoundingClientRect().bottom,
+      )
   }, [date, loaded, id])
   const [inspected, open] = useState<Cell>()
   const navigate = useNavigate()
@@ -114,6 +139,14 @@ export default function Calendar({
           : slot.status === 'HELD'
             ? 'Held'
             : 'Booked'
+    const Icon =
+      state === 'Available'
+        ? Plus
+        : state === 'Booked'
+          ? LockKeyhole
+          : state === 'Held'
+            ? Clock
+            : null
     return (
       <button
         className="blocktime"
@@ -127,12 +160,15 @@ export default function Calendar({
         }
       >
         <span className="sr-only">
-          {court.name} {local(slot.start, zone, clock)} {b?.customer_name ? 'Booked' : ''}
+          {court.name} {local(slot.start, zone, clock)}
         </span>
-        <strong>{b?.customer_name || state}</strong>
+        <strong>
+          {Icon && <Icon aria-hidden="true" />}
+          {b?.customer_name || state}
+        </strong>
         <span>
           {b
-            ? channels[b.channel] + ' · #' + b.id
+            ? (b.customer_name ? 'Booked · ' : '') + channels[b.channel] + ' · #' + b.id
             : state === 'Available'
               ? money(slot.price_paise)
               : ''}
@@ -142,47 +178,60 @@ export default function Calendar({
   }
   if (!v.courts.length)
     return (
-      <Blank title="No courts yet">
-        {root === '/owner' ? (
-          <Link className="textlink" to="/owner/courts">
-            Add a court
-          </Link>
-        ) : (
-          'Ask the owner to add a court.'
-        )}
-      </Blank>
+      <>
+        {context}
+        <Blank title="No courts yet">
+          {root === '/owner' ? (
+            <Link className="textlink" to="/owner/courts">
+              Add a court
+            </Link>
+          ) : (
+            'Ask the owner to add a court.'
+          )}
+        </Blank>
+      </>
     )
   return (
-    <div className="stack">
-      <div className="row spread">
-        <div>
-          <h3>{date === today ? 'Today’s schedule' : 'Court schedule'}</h3>
-          <p className="muted">All times in IST</p>
-        </div>
+    <div className="stack schedule-view">
+      <div className="row spread schedule-header">
+        {context || (
+          <div>
+            <h3>{date === today ? 'Today’s schedule' : 'Court schedule'}</h3>
+            <p className="muted">All times in IST</p>
+          </div>
+        )}
         <Button asChild>
-          <Link to={quick}>
+          <Link to={narrow && selected ? quick + '&court=' + selected.id : quick}>
             <Plus data-icon="inline-start" />
             Quick booking
           </Link>
         </Button>
       </div>
-      <div className="calendar panel stack">
+      <div className="calendar stack" aria-label="Daily availability" role="group">
         <div className="row spread">
           <div className="row caldate">
             <button
               className="icon"
               aria-label="Previous day"
+              disabled={date === '0002-01-01'}
               onClick={() => change(shift(date, -1))}
             >
               <ChevronLeft />
             </button>
             <input
               aria-label="Schedule date"
+              min="0002-01-01"
+              max="9998-12-31"
               type="date"
               value={date}
               onChange={(e) => change(e.target.value)}
             />
-            <button className="icon" aria-label="Next day" onClick={() => change(shift(date, 1))}>
+            <button
+              className="icon"
+              aria-label="Next day"
+              disabled={date === '9998-12-31'}
+              onClick={() => change(shift(date, 1))}
+            >
               <ChevronRight />
             </button>
             <Button variant="outline" disabled={date === today} onClick={() => set('')}>
@@ -235,13 +284,19 @@ export default function Calendar({
               tabIndex={0}
               role="region"
               aria-label="Court schedule"
+              aria-describedby="schedule-help"
             >
-              <table inert={switching} aria-hidden={switching}>
+              <span id="schedule-help" className="sr-only">
+                Use arrow keys between selectable times. Enter opens a booking or starts a new one.
+              </span>
+              <table onKeyDown={moveFocus} inert={switching} aria-hidden={switching}>
                 <thead>
                   <tr>
-                    <th>Time</th>
+                    <th scope="col">
+                      Time <span>IST</span>
+                    </th>
                     {courts.map((c) => (
-                      <th key={c.id}>
+                      <th scope="col" key={c.id}>
                         {c.name}
                         <span>
                           {c.sport} · {c.slot_minutes} min
@@ -258,7 +313,7 @@ export default function Calendar({
                       Math.max(...rows.map((r) => Date.parse(r.get(t)?.slot.end ?? instant)))
                     return (
                       <tr key={i} aria-current={now >= t && now < until ? 'time' : undefined}>
-                        <th>
+                        <th scope="row">
                           {local(instant, zone, clock)}
                           {now >= t && now < until && <span>Now</span>}
                         </th>
@@ -277,7 +332,12 @@ export default function Calendar({
       {overview && next && !list.hasNextPage && (
         <Link className="row spread record" to={'/bookings/' + next.id}>
           <strong>Next booking · {local(next.start, zone)}</strong>
-          {next.customer_name || '#' + next.id} · {channels[next.channel]} <ChevronRight />
+          <span>
+            {v.courts.find((c) => c.id === next.court_id)?.name || 'Court #' + next.court_id}
+            {' · '}
+            {next.customer_name || '#' + next.id} · {channels[next.channel]}
+          </span>
+          <ChevronRight />
         </Link>
       )}
       {inspect && inspect.slot.status === 'BOOKED' && !switching && (
@@ -288,7 +348,8 @@ export default function Calendar({
             ' · ' +
             local(inspect.slot.start, zone) +
             ' – ' +
-            local(inspect.slot.end, zone)
+            local(inspect.slot.end, zone) +
+            ' IST'
           }
           close={() => open(undefined)}
         >

@@ -57,11 +57,11 @@ export default function Auth({
     <main id="main" className="auth">
       <aside>
         <Brand />
-        <h2>
+        <p>
           One slot.
           <br />
           One booking.
-        </h2>
+        </p>
       </aside>
       <div className="authbody">
         <div className="row spread">
@@ -76,6 +76,12 @@ export default function Auth({
 
 function SignIn({ signupPage }: { signupPage: boolean }) {
   const [params] = useSearchParams()
+  const next = params.get('next')
+  const search = next?.startsWith('/venues?') ? new URLSearchParams(next.slice(8)) : null
+  const selection = ['q', 'sport', 'date']
+    .map((key) => search?.get(key)?.trim())
+    .filter(Boolean)
+    .join(' · ')
   const [created, markCreated] = useState(false)
   const registering = signupPage && !created
   const {
@@ -119,6 +125,12 @@ function SignIn({ signupPage }: { signupPage: boolean }) {
       noValidate
     >
       <h1>{title}</h1>
+      {search && (
+        <div className="search-context">
+          {selection && <strong>{selection}</strong>}
+          <p>Continue to court availability after {registering ? 'registration' : 'sign-in'}.</p>
+        </div>
+      )}
       {mock && <p className="muted">Demo mode · Use fictional details only.</p>}
       <FieldGroup>
         {registering && (

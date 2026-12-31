@@ -1,52 +1,46 @@
 import gsap from 'gsap'
 
-export function story(root: HTMLElement, step: (n: number) => void) {
+export function story(root: HTMLElement) {
   const controller = new AbortController()
+  const { signal } = controller
   const context = gsap.context(() => {
-    gsap.fromTo(
-      '.hero h1',
-      { opacity: 0.75, y: 14 },
-      { opacity: 1, y: 0, duration: 0.72, ease: 'power3.out' },
-    )
-    gsap.from('.court-lines path', { strokeDashoffset: 1, duration: 1, delay: 0.15 })
-    gsap.to('.court-lines', { opacity: 0, duration: 0.32, delay: 1.15 })
+    gsap.from('.headline h1', { y: 12, duration: 0.52, ease: 'power3.out' })
+    gsap.from('.ball', { yPercent: -170, rotate: -110, duration: 0.65, ease: 'bounce.out' })
   }, root)
 
-  // Avoid loading the scrolling engine for visitors who use only the search form.
-  const { signal } = controller
-  const onScroll = async () => {
+  // Search is immediately usable. Pay for scroll animation only when it is needed.
+  async function onScroll() {
     const { ScrollTrigger } = await import('gsap/ScrollTrigger')
     if (signal.aborted) return
     gsap.registerPlugin(ScrollTrigger)
     context.add(() => {
-      gsap.to('.hero-photo', {
-        yPercent: -4.7,
-        ease: 'none',
-        scrollTrigger: { trigger: '.hero', scrub: true, start: 'top top', end: 'bottom top' },
-      })
-      gsap.from('.preview', {
-        y: 24,
-        opacity: 0.5,
-        duration: 0.65,
-        scrollTrigger: { trigger: '.preview', start: 'top 90%' },
+      const media = gsap.matchMedia()
+      media.add('(min-width: 960px) and (pointer: fine)', () => {
+        gsap.to('.hero-photo', {
+          yPercent: 4,
+          ease: 'none',
+          scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom top', scrub: true },
+        })
       })
       const timeline = gsap.timeline({
-        scrollTrigger: { trigger: '#how', start: 'top 55%', once: true },
+        scrollTrigger: {
+          trigger: '.court-demo',
+          start: 'top 98%',
+          end: 'center 72%',
+          scrub: 0.3,
+          once: true,
+        },
       })
       timeline
-        .from('.demo path', { strokeDashoffset: 1, duration: 0.65 })
-        .call(() => step(1), [], 1.2)
-        .call(() => step(2), [], 3.1)
-      root.querySelectorAll('.steps button').forEach((el) =>
-        el.addEventListener('click', () => timeline.kill(), {
-          once: true,
-          signal: controller.signal,
-        }),
-      )
+        .from('.lines', { strokeDashoffset: 1, duration: 0.65, ease: 'power2.out' })
+        .from('.net', { opacity: 0, duration: 0.3 }, '-=.25')
+      return () => media.revert()
     })
   }
-  if (window.scrollY || location.hash) void onScroll()
-  else window.addEventListener('scroll', onScroll, { once: true, passive: true, signal })
+  const start = () =>
+    void onScroll().catch((error) => console.warn('Court animation unavailable', error))
+  if (window.scrollY || location.hash) start()
+  else window.addEventListener('scroll', start, { once: true, passive: true, signal })
   return () => {
     controller.abort()
     context.revert()

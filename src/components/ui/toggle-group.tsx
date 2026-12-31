@@ -1,6 +1,5 @@
 'use client'
 
-import { motion, LayoutGroup } from 'motion/react'
 import * as React from 'react'
 import { type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
@@ -10,7 +9,6 @@ import { toggleVariants } from '@/components/ui/toggle'
 
 const ToggleGroupContext = React.createContext<
   VariantProps<typeof toggleVariants> & {
-    selected?: string
     spacing?: number
     orientation?: 'horizontal' | 'vertical'
   }
@@ -35,33 +33,30 @@ function ToggleGroup({
     orientation?: 'horizontal' | 'vertical'
   }) {
   return (
-    <LayoutGroup id={React.useId()}>
-      <ToggleGroupPrimitive.Root
-        data-slot="toggle-group"
-        data-variant={variant}
-        data-size={size}
-        data-spacing={spacing}
-        data-orientation={orientation}
-        style={{ '--gap': spacing } as React.CSSProperties}
-        className={cn(
-          'group/toggle-group flex w-fit flex-row items-center gap-[--spacing(var(--gap))] rounded-lg data-[size=sm]:rounded-[min(var(--radius-md),10px)] data-vertical:flex-col data-vertical:items-stretch',
-          className,
-        )}
-        {...props}
+    <ToggleGroupPrimitive.Root
+      data-slot="toggle-group"
+      data-variant={variant}
+      data-size={size}
+      data-spacing={spacing}
+      data-orientation={orientation}
+      style={{ '--gap': spacing } as React.CSSProperties}
+      className={cn(
+        'group/toggle-group flex w-fit flex-row items-center gap-[--spacing(var(--gap))] rounded-lg data-[size=sm]:rounded-[min(var(--radius-md),10px)] data-vertical:flex-col data-vertical:items-stretch',
+        className,
+      )}
+      {...props}
+    >
+      <ToggleGroupContext.Provider
+        value={{
+          variant,
+          size,
+          spacing,
+          orientation,
+        }}
       >
-        <ToggleGroupContext.Provider
-          value={{
-            variant,
-            size,
-            spacing,
-            orientation,
-            selected: typeof props.value === 'string' ? props.value : undefined,
-          }}
-        >
-          {children}
-        </ToggleGroupContext.Provider>
-      </ToggleGroupPrimitive.Root>
-    </LayoutGroup>
+        {children}
+      </ToggleGroupContext.Provider>
+    </ToggleGroupPrimitive.Root>
   )
 }
 
@@ -91,14 +86,6 @@ function ToggleGroupItem({
       {...props}
     >
       {children}
-      {context.selected === props.value && (
-        <motion.span
-          aria-hidden
-          className="tab-motion"
-          layoutId="selected-tab"
-          transition={{ duration: 0.18 }}
-        />
-      )}
     </ToggleGroupPrimitive.Item>
   )
 }

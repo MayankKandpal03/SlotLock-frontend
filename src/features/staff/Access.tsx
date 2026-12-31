@@ -6,6 +6,7 @@ import { api, base, mock, Problem, type User, type Venue } from '@/lib/api/clien
 import { cache, useInvitations, useVenue } from '@/lib/api/queries'
 import { roles } from '@/lib/utils/time'
 import { useSession, signedIn } from '@/features/auth/session'
+import { Sessions } from '@/features/auth/Sessions'
 import { Button } from '@/components/ui/button'
 import { TextField, Loading, ErrorState, Sheet } from '@/components/shared/Feedback'
 const assigned = (user: User) => base + '.venue.' + user.id
@@ -160,6 +161,7 @@ export default function Profile() {
         </p>
       </section>
       {user.role === 'user' && <Invitations user={user} />}
+      <Sessions userId={user.id} />
     </div>
   )
 }

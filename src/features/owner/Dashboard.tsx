@@ -39,13 +39,27 @@ const sections = [
   ['rules', 'Pricing & Refund Rules', SlidersHorizontal],
   ['profile', 'Profile', UserRound],
 ] as const
-function Operations({ v, root, section }: { v: Venue; root: string; section: string }) {
+function Operations({
+  v,
+  root,
+  section,
+  picker,
+}: {
+  v: Venue
+  root: string
+  section: string
+  picker?: ReactNode
+}) {
+  const venue = (
+    <div className="row spread venue-context">
+      <h2>{v.name}</h2>
+      <span className="muted">Venue #{v.id}</span>
+    </div>
+  )
   return (
-    <div key={v.id} className="stack">
-      <div className="row spread">
-        <h2>{v.name}</h2>
-        <span className="muted">Venue #{v.id}</span>
-      </div>
+    <div key={v.id} className="stack operations">
+      {section !== 'calendar' &&
+        (!section && picker ? <h2 className="sr-only">{v.name}</h2> : venue)}
       {section === 'courts' ? (
         <Courts v={v} />
       ) : section === 'rules' ? (
@@ -59,7 +73,12 @@ function Operations({ v, root, section }: { v: Venue; root: string; section: str
       ) : (
         <>
           {!section && root === '/owner' && <Stats v={v} />}
-          <Calendar venue={v} root={root} overview={!section} />
+          <Calendar
+            venue={v}
+            root={root}
+            overview={!section}
+            context={section === 'calendar' && (picker || venue)}
+          />
           {!section && root === '/owner' && <Management v={v} />}
         </>
       )}
@@ -119,39 +138,42 @@ function OwnerVenues({ user, section }: { user: User; section: string }) {
         <VenueForm select={select} />
       </div>
     )
+  const picker = (venues.length > 1 || more || section === 'bookings') && (
+    <div className="row select-venue">
+      <select
+        aria-label="Current venue"
+        value={history ? 0 : current.id}
+        onChange={(e) => {
+          const id = Number(e.target.value)
+          showAll(!id)
+          if (id) select(id)
+        }}
+      >
+        {section === 'bookings' && <option value={0}>All venues, including archived</option>}
+        {venues.map((v) => (
+          <option value={v.id} key={v.id}>
+            {v.name} · #{v.id}
+          </option>
+        ))}
+      </select>
+      {more}
+    </div>
+  )
+  const canDisplay = active.data?.owner_id === user.id && (!active.error || transient(active.error))
+  const inCalendar = section === 'calendar' && canDisplay
   return (
     <>
       {listError}
-      {(venues.length > 1 || more || section === 'bookings') && (
-        <div className="row">
-          <select
-            aria-label="Current venue"
-            value={history ? 0 : current.id}
-            onChange={(e) => {
-              const id = Number(e.target.value)
-              showAll(!id)
-              if (id) select(id)
-            }}
-          >
-            {section === 'bookings' && <option value={0}>All venues, including archived</option>}
-            {venues.map((v) => (
-              <option value={v.id} key={v.id}>
-                {v.name} · #{v.id}
-              </option>
-            ))}
-          </select>
-          {more}
-        </div>
-      )}
+      {!inCalendar && picker}
       {!history && <ErrorState error={active.error} retry={() => active.refetch()} />}
       {history ? (
         <BookingList management />
       ) : active.isPending ? (
         <Loading />
       ) : (
-        active.data?.owner_id === user.id &&
-        (!active.error || transient(active.error)) && (
-          <Operations v={active.data} section={section} root="/owner" />
+        canDisplay &&
+        active.data && (
+          <Operations v={active.data} section={section} root="/owner" picker={picker} />
         )
       )}
     </>
@@ -170,7 +192,12 @@ function Sidebar({
     <aside className={cn('sidebar', collapsed && 'small')}>
       <div className="row spread">
         <Brand />
-        <button className="icon" aria-label="Toggle sidebar" onClick={toggle}>
+        <button
+          className="icon"
+          aria-label="Toggle sidebar"
+          aria-expanded={!collapsed}
+          onClick={toggle}
+        >
           <PanelLeft />
         </button>
       </div>
@@ -190,7 +217,7 @@ export default function Dashboard({ user }: { user: User }) {
   const title = links.find(([s]) => s === section)?.[1]
   if (!title) return <Navigate replace to={root} />
   const nav = (
-    <nav className="dashnav">
+    <nav className="dashnav" aria-label="Workspace">
       {links.map(([s, label, Icon]) => (
         <NavLink
           key={s}
@@ -220,7 +247,13 @@ export default function Dashboard({ user }: { user: User }) {
       <main id="main" className="work">
         <div className="row spread worktop">
           <div className="row">
-            <button className="icon menu" aria-label="Open menu" onClick={() => menu(true)}>
+            <button
+              className="icon menu"
+              aria-label="Open menu"
+              aria-expanded={open}
+              aria-haspopup="dialog"
+              onClick={() => menu(true)}
+            >
               <Menu />
             </button>
             <strong>
@@ -230,7 +263,7 @@ export default function Dashboard({ user }: { user: User }) {
           <div className="tools">
             <Theme />
             <Link to={root + '/profile'} className="person">
-              {user.username}
+              <UserRound aria-hidden="true" /> {user.username}
             </Link>
             <SignOut />
           </div>

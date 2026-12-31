@@ -2,7 +2,9 @@
 
 **One slot, one booking.** A customer can check prices, hold a court and confirm it. Owners and reception staff use the same inventory for online, phone, WhatsApp and walk-in bookings.
 
-![The SlotLock home page with an overhead tennis court, search controls and the court-lock logo](docs/landing.webp)
+![SlotLock home page with a tennis player reaching for a forehand and a location, sport and date search](docs/redesign/home.webp)
+
+See the [design system](DESIGN.md) and [redesign review](docs/redesign/README.md) for the screen comparisons, accessibility findings and performance measurements.
 
 ## Run locally
 
@@ -52,10 +54,10 @@ For deployment, build with `VITE_API_MODE=real` and the correct HTTPS API URL. V
 | Routing and identity | [App](src/app/App.tsx), [session](src/features/auth/session.ts) and [transport](src/lib/api/client.ts). The backend role `user` maps to Customer. Registration supports customers and owners. |
 | Booking | [Slots](src/features/availability/Slots.tsx), [hold](src/features/holds/Hold.tsx), [booking history and cancellation](src/features/bookings/Bookings.tsx). |
 | Venue operations | [Schedule](src/features/owner/Calendar.tsx), [venue setup](src/features/owner/Setup.tsx), [staff access](src/features/staff/Access.tsx) and [rules](src/features/rules/Rules.tsx). |
-| Design | [Tokens](src/styles/index.css), [shadcn and Radix components](src/components/ui), [scroll animation](src/lib/animation/story.ts) and [visual review](docs/visual-review.md). |
+| Design | [Design system](DESIGN.md), [tokens](src/styles/index.css), [shadcn and Radix components](src/components/ui), [scroll animation](src/lib/animation/story.ts) and [visual review](docs/redesign/README.md). |
 | API | [OpenAPI snapshot](openapi.json), [generated types](src/types/api.ts), [Query cache](src/lib/api/queries.ts) and [MSW handlers](src/mocks/browser.ts). |
 
-React Router loads feature screens on demand. TanStack Query owns server state. URLs hold filters, date and court selection. React Hook Form and Zod validate inputs. Motion handles selection, transitions and booking feedback. GSAP loads for the landing page and ScrollTrigger loads on scroll. The fonts and WebP images are local.
+React Router loads feature screens on demand. TanStack Query owns server state. URLs hold filters, date and court selection. React Hook Form and Zod validate inputs. Motion handles selection, transitions and booking feedback. GSAP loads for the landing page and ScrollTrigger loads on scroll. The fonts, AVIF and WebP images are local.
 
 ### Booking guarantees
 
@@ -68,9 +70,10 @@ React Router loads feature screens on demand. TanStack Query owns server state. 
 
 ### API boundaries
 
-- The signed-out real homepage shows sport searches. Venue listing and detail require authentication. The list supports cursor and limit. Location, name and sport filter loaded pages, and the selected date drives court availability. Load more to search further. Card details trigger court reads as they enter view. Discovery limits concurrent detail and availability reads to four. Only complete court results contribute a starting price. **View Slots** prefers a court with a free matching time.
+- The signed-out real homepage shows sport searches. Venue listing and detail require authentication. The list supports cursor and limit. Location, name and sport filter loaded pages, and the selected date drives court availability. Load more to search further. Card details trigger court reads as they enter view. Discovery limits concurrent detail and availability reads to four. Only complete court results contribute a starting price. Choose one of the next three start times to preselect a court, or use **View Slots** to compare all times. The grid rechecks availability before a hold.
 - No venue photo field or gallery endpoint exists. Generated sports imagery illustrates marketing and labelled demo records. Real venue details show the address and actual courts. There are no invented reviews or metrics.
 - Owners invite an existing customer by profile ID and can withdraw invitations from **Staff**. Customers see the pending count beside **Profile** and review each venue's name, address and ID there. **Reject** removes that invitation and the owner may invite them again. **Accept** asks for confirmation, changes the account to staff and opens the assigned venue. Other invitations remain pending while the account is staff. On another browser, staff enter the assigned venue ID. The client verifies access with the manager-only rules read. The server enforces access for each operation.
+- **Profile → Active sessions** shows this browser and other sessions. Confirm signing out a device, or sign out all other devices together. Device activity uses the viewer’s local time. A failed request refreshes the list to check what happened.
 - Owners can read current and numbered policies. Publishing uses raw `application/yaml` and the next version. A version conflict refreshes the active policy while keeping the draft for comparison. Review the changes and update the draft's version before resubmitting. Drafts remain in memory on the same venue's rules screen. Review example amounts before publishing. The backend determines quotes and refund amounts. Cancellation displays its calculation without implying that funds moved.
 - Availability uses authenticated server-sent events with polling as a fallback. Payments, recurring bookings and venue media management remain outside the implemented scope.
 
@@ -86,9 +89,11 @@ npm run typecheck
 
 ## Live booking
 
-Use **Dashboard** for staff, invitations, calendar, venue and court controls. Staff access covers every court in their assigned venue. Select **All venues, including archived** under **Bookings** to see prior reservations. Pause immediately or schedule an IST range. Deletion archives a listing and requires no active hold, ongoing booking or future confirmed booking. Use **Edit prices** in **Pricing & Refund Rules** to update a venue or override a court. Apply the changes to the draft and publish.
+Use **Dashboard** for staff, invitations, calendar, venue and court controls. Staff access covers every court in their assigned venue. Select **All venues, including archived** under **Bookings** to see prior reservations. Pause immediately or schedule an IST range. Deletion archives a listing and requires no active hold, ongoing booking or future confirmed booking. Use **Edit prices** in **Pricing & Refund Rules** to update a venue or override a court. Use **Edit refunds** to change cancellation tiers. Apply changes to the draft, review the version and publish.
 
 Authenticated screens use `GET /events` and refetch after each relevant change. Configure proxies for streaming responses without buffering. Periodic reads and the refresh buttons are also available. Use **Resume reservation** on the customer home screen to recover an unexpired hold even after losing the original tab.
+
+In the calendar, use the arrow keys to move between available times or confirmed bookings. Press Enter to inspect the booking or start assisted booking. On phones, switch courts above the timetable. **Quick booking** keeps the visible court and date.
 
 Staff use **My Bookings** for personal reservations across venues and **Bookings** for the assigned venue. When scheduling a closure, select one court or **All courts**. If another tab removes that court, choose again. A temporary refresh failure keeps the pricing draft open and offers a retry.
 
@@ -118,8 +123,12 @@ The **integration** CI job checks out the public `MayankKandpal03/SlotLock-backe
 For a comparable mobile audit, start the real-mode production preview and run the following in another terminal with Chrome available.
 
 ```sh
-npx lighthouse@13.9.0 http://localhost:4173/ --only-categories=performance,accessibility,best-practices,seo --chrome-flags="--headless" --output=html --output-path=/tmp/slotlock-lighthouse.html
+npx lighthouse@13.9.1 http://localhost:4173/ --only-categories=performance,accessibility,best-practices,seo --chrome-flags="--headless" --output=html --output-path=/tmp/slotlock-lighthouse.html
 ```
+
+### Local results on 31 December 2026
+
+TypeScript, ESLint, Vitest (14), both builds, Playwright with MSW (34) and Playwright with FastAPI (14) passed. The [screen review](docs/redesign/README.md) includes before-and-after images, 63 axe scans, responsive checks and the measured Lighthouse results for public pages.
 
 ### Local results on 30 December 2026
 

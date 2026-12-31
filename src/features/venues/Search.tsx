@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { MapPin, Trophy, Calendar, ChevronDown, Search } from 'lucide-react'
+import { MapPin, TennisBall, Calendar, ChevronDown, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { type Venue, mock } from '@/lib/api/client'
 import { validDate } from '@/features/availability/DateStrip'
 import { catalog } from '@/mocks/catalog'
-export function VenueSearch({ sports = [] }: { sports?: string[] }) {
+export function VenueSearch({ sports = [], hero = false }: { sports?: string[]; hero?: boolean }) {
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const [date, setDate] = useState(validDate(params.get('date'), ''))
@@ -26,6 +26,7 @@ export function VenueSearch({ sports = [] }: { sports?: string[] }) {
         <span>
           Location
           <input
+            autoComplete="address-level2"
             name="q"
             type="search"
             placeholder="Enter city or area"
@@ -34,10 +35,11 @@ export function VenueSearch({ sports = [] }: { sports?: string[] }) {
         </span>
       </label>
       <label>
-        <Trophy />
+        <TennisBall />
         <span>
           Sport
           <input
+            autoComplete="off"
             list="sports"
             name="sport"
             placeholder="All sports"
@@ -79,7 +81,7 @@ export function VenueSearch({ sports = [] }: { sports?: string[] }) {
         </span>
         <ChevronDown />
       </label>
-      <Button type="submit">
+      <Button type="submit" variant={hero ? 'lime' : 'default'}>
         <Search data-icon="inline-start" /> Search
       </Button>
     </form>

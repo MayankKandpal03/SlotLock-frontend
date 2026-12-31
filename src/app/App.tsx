@@ -1,13 +1,12 @@
 import { lazy, Suspense, useEffect } from 'react'
 import { Routes, Route, Link, Navigate, Outlet, useLocation } from 'react-router-dom'
-import { motion } from 'motion/react'
 import { ErrorState, Loading } from '@/components/shared/Feedback'
 import { Header } from '@/components/layout/Header'
 import { home, useSession } from '@/features/auth/session'
 import type { User } from '@/lib/api/client'
 import { useLiveUpdates } from '@/lib/api/live'
 import Landing from '@/routes/Landing'
-const Auth = lazy(() => import('@/features/auth/Auth'))
+import Auth from '@/features/auth/Auth'
 const Venues = lazy(() => import('@/features/venues/Venues'))
 const Slots = lazy(() => import('@/features/availability/Slots'))
 const Hold = lazy(() => import('@/features/holds/Hold'))
@@ -80,12 +79,7 @@ export default function App() {
       </a>
       {error && <ErrorState error={error} retry={() => refetch()} />}
       <Suspense fallback={loading}>
-        <motion.div
-          key={pathname.match(/^\/(owner|staff)(?=\/|$)/)?.[0] ?? pathname}
-          initial={{ opacity: 0.85 }}
-          animate={{ opacity: 1 }}
-          transition={{ duration: 0.25 }}
-        >
+        <div key={pathname.match(/^\/(owner|staff)(?=\/|$)/)?.[0] ?? pathname} className="route">
           <Routes>
             <Route path="/" element={user ? <Navigate replace to={home(user)} /> : <Landing />} />
             <Route
@@ -139,7 +133,7 @@ export default function App() {
               }
             />
           </Routes>
-        </motion.div>
+        </div>
       </Suspense>
     </>
   )

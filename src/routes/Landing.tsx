@@ -1,235 +1,242 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { motion, useReducedMotion } from 'motion/react'
-import { ArrowRight } from 'lucide-react'
+import { useReducedMotion } from 'motion/react'
+import { ArrowUpRight, Check, LockKeyhole, Clock3, Plus } from 'lucide-react'
 import { Brand, Header } from '@/components/layout/Header'
 import { Button } from '@/components/ui/button'
 import { VenueSearch } from '@/features/venues/Search'
 import { mock } from '@/lib/api/client'
+
 const Featured = lazy(() =>
   import('@/features/venues/Venues').then((m) => ({ default: m.Featured })),
 )
 const steps = [
-  ['Discover your court', 'Choose a venue, court and time. Check the price before you reserve.'],
-  ['Hold your slot', 'Review your quote while the timer runs. A hold lasts up to five minutes.'],
-  ['Confirm and play', 'Wait for a booking reference before you head to the court.'],
-]
+  ['Find a venue', 'Choose an area, sport and date. Sign in to see courts.', 'Court available'],
+  ['Pick a time', 'Check the court, start time and price before you hold.', '6:00 PM selected'],
+  ['Hold your slot', 'A hold lasts up to five minutes. Confirm before it expires.', 'Held · 05:00'],
+  ['Confirm', 'Look for your booking reference before heading to the court.', 'Demo confirmed'],
+] as const
+
+function Hero() {
+  return (
+    <section className="hero">
+      <picture className="hero-frame">
+        <source media="(max-width: 680px)" type="image/avif" srcSet="/images/serve-phone.avif" />
+        {(['avif', 'webp'] as const).map((type) => (
+          <source
+            key={type}
+            type={'image/' + type}
+            srcSet={[640, 960, 1254]
+              .map((n) => '/images/serve-' + n + '.' + type + ' ' + n + 'w')
+              .join(', ')}
+            sizes="(max-width: 680px) 100vw, 53vw"
+          />
+        ))}
+        <img
+          className="hero-photo"
+          src="/images/serve-960.webp"
+          width="1254"
+          height="1254"
+          alt="Tennis player stretching for a forehand on a green court"
+          fetchPriority="high"
+        />
+      </picture>
+      <div className="wrap herobody">
+        <div className="headline">
+          <h1>
+            One slot.
+            <br />
+            One booking
+            <span aria-hidden="true" className="ball" />
+            <span className="sr-only">.</span>
+          </h1>
+          <p>Find a court, hold your time and confirm your booking.</p>
+        </div>
+        <VenueSearch hero />
+      </div>
+    </section>
+  )
+}
+
 function PublicSports() {
   return (
     <section className="wrap featured">
       <div className="row spread">
         <h2>Explore by sport</h2>
         <Link className="textlink" to="/venues">
-          Explore Venues <ArrowRight />
+          Explore Venues <ArrowUpRight />
         </Link>
       </div>
-      <p className="muted">Sign in to browse venues and check current availability.</p>
       <div className="cards sports">
         {['Football', 'Badminton', 'Tennis'].map((sport) => (
           <Link key={sport} to={'/venues?sport=' + sport}>
             <img
-              className="photo"
+              width="800"
+              height="600"
               loading="lazy"
               alt=""
-              src={'/images/' + sport.toLowerCase() + '.webp'}
+              src={'/images/play-' + sport.toLowerCase() + '.webp'}
             />
             <span>
-              {sport}
-              <ArrowRight />
+              {sport} <ArrowUpRight />
             </span>
           </Link>
         ))}
       </div>
+      <p className="muted">Sign in to see venues, prices and available times.</p>
     </section>
   )
 }
-function Demo({ step, set }: { step: number; set: (n: number) => void }) {
+
+function Demo() {
+  const [step, set] = useState(0)
+  const Icon = [Plus, Clock3, LockKeyhole, Check][step]
   return (
-    <section id="how" className="wrap split">
-      <div className="steps">
-        <h2>How It Works</h2>
-        {steps.map(([title, description], i) => (
-          <button key={title} aria-pressed={step === i} onClick={() => set(i)}>
-            <b>0{i + 1}</b>
-            <span>
-              <strong>{title}</strong>
-              {description}
-            </span>
-          </button>
-        ))}
-      </div>
-      <div className="demo">
-        <div className="row spread">
-          <h3>Slot availability</h3>
-          <span>Product demo</span>
+    <section id="how" tabIndex={-1} aria-labelledby="demo-heading">
+      <div className="wrap split">
+        <div className="steps">
+          <h2 id="demo-heading">How It Works</h2>
+          {steps.map(([title, description], i) => (
+            <button key={title} aria-pressed={step === i} onClick={() => set(i)}>
+              <b>0{i + 1}</b>
+              <span>
+                <strong>{title}</strong>
+                {step === i && <span>{description}</span>}
+              </span>
+              <ArrowUpRight />
+            </button>
+          ))}
         </div>
-        <svg
-          viewBox="0 0 160 90"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="3"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <motion.path
-            pathLength="1"
-            strokeDasharray="1"
-            animate={{
-              d: step
-                ? 'M52 38 L108 38 L108 80 L52 80 Z M62 38 L62 25 Q80 -7 98 25 L98 38 M80 53 L80 65'
-                : 'M8 8 L152 8 L152 82 L8 82 Z M8 23 L152 23 Q152 45 152 67 L8 67 M80 8 L80 82',
-            }}
-            transition={{ duration: 0.55 }}
-          />
-        </svg>
-        {['Available', 'Booked', 'Booked', 'Held', 'Available', 'Available'].map((s, i) => (
-          <div className="demo-row" key={i}>
-            <span>{i + 5}:00 PM</span>
-            <motion.b key={i ? 0 : step} initial={{ opacity: 0.6 }} animate={{ opacity: 1 }}>
-              {i ? s : ['Available', 'Held · 05:00', 'Confirmed'][step]}
-            </motion.b>
+        <div className="demo">
+          <div className="row spread">
+            <h3>Demo · Centre Court</h3>
+            <strong>₹800</strong>
           </div>
-        ))}
+          <div className="court-demo" aria-hidden="true">
+            <svg viewBox="0 0 600 300" fill="none" stroke="currentColor" strokeWidth="3">
+              <defs>
+                <pattern id="net" width="100" height="40" patternUnits="userSpaceOnUse" y="10">
+                  <path d="M0 0H100V40" strokeWidth="1" opacity=".48" />
+                </pattern>
+              </defs>
+              <path className="net" fill="url(#net)" stroke="none" d="M36 30H564V270H36Z" />
+              <path
+                className="lines"
+                pathLength="1"
+                strokeDasharray="1"
+                d="M3 3H597V297H3ZM3 30H597M3 270H597M36 30V270M564 30V270M300 3V297M3 150H36M564 150H597"
+              />
+            </svg>
+            <div className="demo-time" data-step={step}>
+              <i />
+              <span key={step}>
+                <Icon />
+              </span>
+            </div>
+          </div>
+          <div className="demo-scale" aria-hidden="true">
+            <span>5 PM</span>
+            <span>6 PM</span>
+            <span>7 PM</span>
+          </div>
+          <p role="status">{steps[step][2]}</p>
+        </div>
       </div>
     </section>
   )
 }
+
+const schedule = [
+  ['5 PM', 'Walk-in', 'Available', 'Call'],
+  ['6 PM', 'Online', 'WhatsApp', 'Available'],
+  ['7 PM', 'Available', 'Online', 'Held'],
+]
+function Owners() {
+  return (
+    <section id="owners" tabIndex={-1} aria-labelledby="owners-heading" className="wrap split">
+      <div className="stack">
+        <h2 id="owners-heading">For Venue Owners</h2>
+        <p>
+          See online bookings, calls, WhatsApp and walk-ins on one schedule. Give your reception
+          team access and set prices and refund rules for each venue.
+        </p>
+        <Button asChild>
+          <Link to="/register?role=owner">
+            List Your Venue <ArrowUpRight />
+          </Link>
+        </Button>
+      </div>
+      <table className="preview">
+        <caption>
+          Booking Calendar <span>Example</span>
+        </caption>
+        <thead>
+          <tr>
+            {['Time', 'Turf 1', 'Turf 2', 'Turf 3'].map((h) => (
+              <th key={h} scope="col">
+                {h}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {schedule.map(([hour, ...slots]) => (
+            <tr key={hour}>
+              <th scope="row">{hour}</th>
+              {slots.map((s) => (
+                <td key={s} data-channel={s}>
+                  {s}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  )
+}
+
 export default function Landing() {
   const ref = useRef<HTMLDivElement>(null)
-  const [step, set] = useState(0)
   const reduced = useReducedMotion()
   useEffect(() => {
     if (reduced) return
     let cleanup: (() => void) | undefined
-    let alive = true
-    import('@/lib/animation/story').then(({ story }) => {
-      if (alive && ref.current) cleanup = story(ref.current, set)
-    })
+    let active = true
+    import('@/lib/animation/story')
+      .then(({ story }) => {
+        if (active && ref.current) cleanup = story(ref.current)
+      })
+      .catch((error) => console.warn('Landing animation unavailable', error))
     return () => {
-      alive = false
+      active = false
       cleanup?.()
     }
   }, [reduced])
   return (
-    <div ref={ref}>
+    <div ref={ref} className="landing">
       <Header marketing />
       <main id="main">
-        <section className="hero">
-          <img
-            className="hero-photo"
-            src="/images/court-1586.webp"
-            srcSet="/images/court-800.webp 800w, /images/court-1586.webp 1586w"
-            sizes="100vw"
-            alt=""
-            fetchPriority="high"
-          />
-          <svg className="court-lines" viewBox="0 0 1586 992" aria-hidden="true">
-            <path
-              pathLength="1"
-              strokeDasharray="1"
-              d="M1000 909L1586 562M1230 0L710 245"
-              stroke="currentColor"
-              strokeWidth="3"
-            />
-          </svg>
-          <div className="wrap herobody">
-            <div>
-              <h1>
-                Your game.
-                <br />
-                Your time.
-                <br />
-                <em>Locked in.</em>
-              </h1>
-              <p>Find a court, reserve your slot and play without booking clashes.</p>
-              <div className="row">
-                <Button asChild variant="lime">
-                  <Link to="/venues">
-                    Explore Venues <ArrowRight data-icon="inline-end" />
-                  </Link>
-                </Button>
-                <Button asChild variant="glass">
-                  <Link to="/register?role=owner">List Your Venue</Link>
-                </Button>
-              </div>
-            </div>
-            <VenueSearch />
-          </div>
-        </section>
-        {mock ? (
-          <Suspense
-            fallback={
-              <section className="wrap featured">
-                <h2>Featured venues</h2>
-              </section>
-            }
-          >
+        <Hero />
+        <PublicSports />
+        {mock && (
+          <Suspense fallback={null}>
             <Featured />
           </Suspense>
-        ) : (
-          <PublicSports />
         )}
-        <Demo step={step} set={set} />
-        <section id="owners">
-          <div className="wrap split">
-            <div className="stack">
-              <h2>For Venue Owners</h2>
-              <p>
-                Keep walk-ins, calls, WhatsApp and online bookings in one register. Check every
-                court before you confirm a time.
-              </p>
-              <p>Invite reception staff and publish your own pricing and refund rules.</p>
-              <Button asChild variant="lime">
-                <Link to="/register?role=owner">List Your Venue</Link>
-              </Button>
-            </div>
-            <div className="preview">
-              <div className="row spread">
-                <h3>Booking Calendar</h3>
-                <span>Preview</span>
-              </div>
-              <div className="previewgrid">
-                {[
-                  'Time',
-                  'Turf 1',
-                  'Turf 2',
-                  'Turf 3',
-                  '5 PM',
-                  'Walk-in',
-                  'Available',
-                  'Call',
-                  '6 PM',
-                  'Online',
-                  'WhatsApp',
-                  'Available',
-                  '7 PM',
-                  'Available',
-                  'Online',
-                  'Held',
-                ].map((v, i) => (
-                  <span key={i} data-channel={v}>
-                    {v}
-                  </span>
-                ))}
-              </div>
-            </div>
-          </div>
-        </section>
-        <section className="wrap closecta">
-          <h2>Less coordination. More play.</h2>
-          <Button asChild>
-            <Link to="/venues">
-              Explore Venues <ArrowRight />
-            </Link>
-          </Button>
-        </section>
+        <Demo />
+        <Owners />
       </main>
       <footer>
-        <div className="wrap row spread">
+        <div className="wrap">
           <Brand />
+          <nav aria-label="Footer">
+            <Link to="/venues">Explore Venues</Link>
+            <a href="#how">How It Works</a>
+            <a href="#owners">For Venue Owners</a>
+            <Link to="/register">Create account</Link>
+          </nav>
           <span>One slot, one booking.</span>
-          <a href="#how">How It Works</a>
-          <a href="#owners">For Venue Owners</a>
         </div>
       </footer>
     </div>

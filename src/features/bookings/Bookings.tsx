@@ -151,13 +151,23 @@ export function Upcoming() {
       ) : list.isPending ? (
         <p>Checking bookings…</p>
       ) : entries.length ? (
-        <ul>
-          {entries.map((b) => (
-            <BookingRow key={b.id} b={b} />
-          ))}
-        </ul>
+        <>
+          <ul>
+            <BookingRow b={entries[0]} />
+          </ul>
+          {entries.length > 1 && (
+            <details className="more-bookings">
+              <summary>Show {entries.length - 1} more</summary>
+              <ul>
+                {entries.slice(1).map((b) => (
+                  <BookingRow key={b.id} b={b} />
+                ))}
+              </ul>
+            </details>
+          )}
+        </>
       ) : (
-        <p className="muted">No upcoming bookings. Choose a venue below to get started.</p>
+        <p className="muted">No upcoming bookings.</p>
       )}
     </section>
   )
@@ -206,6 +216,10 @@ function Cancel({ booking }: { booking: Booking }) {
           }}
         >
           {cancel.error && <ErrorState error={cancel.error} />}
+          <p className="cancel-summary">
+            {local(booking.start, 'Asia/Kolkata', 'EEE, d MMM yyyy · h:mm a')} IST ·{' '}
+            {money(booking.price_paise)}
+          </p>
           <Button
             variant="destructive"
             onClick={() => cancel.mutate()}
@@ -235,7 +249,7 @@ function Details({ b, v }: { b: Booking; v: Venue }) {
     ['Venue', v.name],
     ['Court', court?.name ?? 'Court #' + b.court_id],
     ['Date', local(b.start, v.timezone, 'EEE, d MMM yyyy')],
-    ['Time', local(b.start, v.timezone) + ' – ' + local(b.end, v.timezone)],
+    ['Time', local(b.start, v.timezone) + ' – ' + local(b.end, v.timezone) + ' IST'],
     ['Channel', channels[b.channel]],
     ['Customer', b.customer_name],
     ['Phone', b.customer_phone],
@@ -246,7 +260,7 @@ function Details({ b, v }: { b: Booking; v: Venue }) {
   return (
     <div className="receipt panel stack">
       {success && confirmed && (
-        <svg aria-hidden="true" viewBox="0 0 64 64" width="76" className="mx-auto">
+        <svg aria-hidden="true" viewBox="0 0 64 64" width="58" className="mx-auto">
           <circle cx="32" cy="32" r="32" fill="var(--lime)" />
           <motion.path
             d="M17 33l10 10 20-22"
@@ -261,12 +275,12 @@ function Details({ b, v }: { b: Booking; v: Venue }) {
         </svg>
       )}
       <h1>{success && confirmed ? 'Booking confirmed' : 'Booking details'}</h1>
-      <Status b={b} />
+      {(!success || !confirmed) && <Status b={b} />}
       <dl className="stack">
         {lines.map(
           ([k, val]) =>
             val && (
-              <div key={k} className="row spread">
+              <div key={k} data-field={k} className="row spread">
                 <dt>{k}</dt>
                 <dd>{val}</dd>
               </div>

@@ -1,24 +1,100 @@
+.discovery h1 {
+  font-size: clamp(2.5rem, 5vw, 5.5rem);
+}
+.back-link {
+  min-height: 44px;
+  font-weight: 580;
+  width: fit-content;
+}
+.back-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.discovery .venuecard {
+  border-top: var(--rule);
+  padding-block: 18px;
+}
+.discovery .venuecard:has(img) {
+  border: 0;
+  padding-top: 0;
+}
+.discovery .venuecard h2 {
+  font-size: clamp(1.33rem, 1.8vw, 1.7rem);
+}
+.discovery .venuecard .photo {
+  border-radius: 4px;
+}
+.sport-list {
+  font-size: 0.96rem;
+  font-weight: 580;
+}
+.openings {
+  display: grid;
+  gap: var(--space-2);
+  border-top: var(--rule);
+  padding: 12px 0 9px;
+  margin-top: auto;
+}
+.openings p {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 0.92rem;
+}
+.opening-times {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.opening-times a {
+  flex: auto;
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  padding: 4px 6px;
+  font-size: 0.9rem;
+  font-weight: 650;
+  white-space: nowrap;
+  border-radius: var(--control);
+  background: color-mix(in srgb, var(--success) 10%, var(--surface));
+  color: var(--success);
+}
+.opening-times a:is(:hover, :focus-visible) {
+  background: var(--primary);
+  color: var(--onprimary);
+}
+.discovery .venuecard .stack > [data-slot] {
+  margin-top: 0;
+  justify-content: space-between;
+}
+.discovery .venuecard .stack:not(:has(.openings)) > [data-slot] {
+  margin-top: auto;
+}
+.discovery .customer-summary:not(:has(ul)) {
+  gap: 0;
+}
 .venuehead {
   display: flex;
   align-items: center;
   gap: 24px;
 }
 .venuehead img {
-  width: min(32%, 265px);
-  border-radius: 14px;
+  width: min(32%, 310px);
+  aspect-ratio: 2.2;
+  border-radius: var(--control);
 }
 .venuehead .stack {
   gap: 10px;
 }
 .dates {
   display: grid;
-  gap: 14px;
-  padding-block: 20px;
+  gap: 10px;
+  padding-block: 14px;
   border-block: 1px solid var(--line);
 }
 input[type='date']:not(.datebox input) {
   height: 44px;
-  border-radius: 8px;
+  border-radius: var(--control);
   border: 1px solid var(--input);
   background: var(--surface);
   padding: 6px 10px;
@@ -41,7 +117,7 @@ input[type='date']:not(.datebox input) {
   font-size: 0.875rem;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--control);
   padding: 10px 6px;
 }
 .date-scroll strong {
@@ -86,7 +162,7 @@ input[type='date']:not(.datebox input) {
   position: relative;
   isolation: isolate;
   border: 1px solid var(--input);
-  border-radius: 10px;
+  border-radius: var(--control);
   background: var(--surface);
   display: flex;
   flex-direction: column;
@@ -96,7 +172,8 @@ input[type='date']:not(.datebox input) {
   font-size: 0.875rem;
 }
 .slot strong {
-  font-size: 1rem;
+  font-size: 1.08rem;
+  letter-spacing: -0.025em;
 }
 .slot span {
   display: flex;
@@ -140,9 +217,17 @@ input[type='date']:not(.datebox input) {
   border-color: var(--success);
   box-shadow: 0 0 0 1px var(--success);
 }
+.slot[data-state='Booked'] {
+  border: 1px solid var(--line);
+  background: var(--wash);
+}
+.slot[data-state='Closed'] strong {
+  font-weight: 500;
+}
 .bookingbar {
   position: sticky;
-  top: 100px;
+  top: 108px;
+  border-color: var(--input);
 }
 .summary {
   display: grid;
@@ -158,9 +243,9 @@ input[type='date']:not(.datebox input) {
   font-size: 1.32rem;
 }
 .receipt {
-  width: min(100%, 510px);
+  width: min(100%, 570px);
   margin-inline: auto;
-  gap: 22px;
+  gap: 16px;
 }
 .receipt h1 {
   text-align: center;
@@ -195,7 +280,7 @@ input[type='date']:not(.datebox input) {
   align-self: center;
 }
 .countdown {
-  width: 178px;
+  width: 136px;
   aspect-ratio: 1;
   display: flex;
   flex-direction: column;
@@ -211,11 +296,11 @@ input[type='date']:not(.datebox input) {
   inset: 0;
   transform: rotate(-90deg);
   stroke: var(--wash);
-  stroke-width: 6;
+  stroke-width: 4;
   fill: none;
 }
 .countdown circle + circle {
-  stroke: var(--lime);
+  stroke: var(--success);
   transition: stroke-dashoffset 0.4s;
 }
 .countdown b {
@@ -232,7 +317,7 @@ input[type='date']:not(.datebox input) {
   align-items: center;
   gap: 16px;
   grid-template-columns: 2fr 1fr auto 110px 24px;
-  padding: 20px 12px;
+  padding: 18px 12px;
   border-bottom: 1px solid var(--line);
 }
 .bookingrow:hover {
@@ -253,17 +338,27 @@ input[type='date']:not(.datebox input) {
   .bookingbar[data-chosen='true'] {
     position: fixed;
     inset: auto 0 0;
-    border-radius: 16px 16px 0 0;
-    padding: 14px 5% calc(14px + env(safe-area-inset-bottom));
+    border-radius: 0;
+    border-top-color: var(--input);
+    padding: 12px var(--gutter) calc(10px + env(safe-area-inset-bottom));
     box-shadow: 0 -10px 44px #07130d1a;
     gap: 10px;
-    z-index: 10;
+    z-index: var(--layer-dock);
     max-height: 52dvh;
     overflow: auto;
   }
-  .bookingbar[data-chosen='true'] > h3,
-  .bookingbar[data-chosen='true'] > p {
+  .bookingbar[data-chosen='true'] > h3 {
     display: none;
+  }
+  .bookingbar[data-chosen='true'] > p {
+    text-align: center;
+    font-size: 0.84rem;
+  }
+  .bookingbar[data-chosen='false'] {
+    position: static;
+  }
+  .slotlayout:has([data-chosen='true']) :is(button, a, input) {
+    scroll-margin-bottom: min(55dvh, 280px);
   }
   .bookingbar .summary {
     font-size: 0.9rem;
@@ -321,4 +416,134 @@ input[type='date']:not(.datebox input) {
   .receipt {
     padding: 16px;
   }
+}
+
+.summary > strong {
+  font-size: 1.12em;
+  letter-spacing: -0.024em;
+}
+.summary .time-range {
+  font-weight: 650;
+}
+.receipt .summary {
+  padding: 16px;
+  background: var(--bg);
+  border-radius: var(--control);
+}
+.receipt .summary .row {
+  margin-top: 2px;
+  padding-top: 9px;
+}
+.hold-note {
+  text-align: center;
+  max-width: 38ch;
+  margin: auto;
+  color: var(--muted);
+  font-size: 0.94rem;
+}
+.receipt [data-field='Reference'],
+.receipt [data-field='Confirmed price'],
+.receipt [data-field='Refund amount'] {
+  border-top: var(--rule);
+  padding-top: 12px;
+  font-size: 1.1rem;
+}
+.receipt [data-field='Rule version'] {
+  font-size: 0.87rem;
+  color: var(--muted);
+}
+.receipt [data-field='Time'] {
+  font-weight: 650;
+}
+.cancel-summary {
+  font-weight: 640;
+}
+[data-slot='badge'][data-status] {
+  border-radius: 4px;
+  background: color-mix(in srgb, currentColor 8%, var(--surface));
+  font-weight: 620;
+}
+@media (max-width: 610px) {
+  .discovery.stack,
+  .court-page.stack {
+    gap: 14px;
+  }
+  .court-page .venuehead {
+    gap: 12px;
+  }
+  .court-page .venuehead img {
+    aspect-ratio: 3.5;
+  }
+  .court-page .dates {
+    gap: 5px;
+    padding-block: 10px;
+  }
+  .dates .row.spread {
+    gap: 6px;
+  }
+  .dates input[type='date'] {
+    font-size: 0.9rem;
+    padding-inline: 6px;
+  }
+  .date-row .icon {
+    width: 38px;
+  }
+  .slotlayout .stack {
+    gap: 14px;
+  }
+  .slot {
+    padding-block: 10px;
+  }
+  .bookingrow {
+    font-size: 0.94rem;
+    gap: 6px;
+  }
+  .bookingrow > [data-slot='badge'] {
+    font-size: 0.8rem;
+  }
+  .receipt [data-field] {
+    font-size: 0.94rem;
+  }
+  .receipt form {
+    gap: 12px;
+  }
+  .countdown {
+    width: 119px;
+  }
+  .countdown b {
+    font-size: 1.8rem;
+  }
+  .countdown [role='status'] {
+    font-size: 0.8rem;
+  }
+  .receipt {
+    gap: 12px;
+  }
+  .discovery .searchbar {
+    padding: 12px;
+    gap: 10px 0;
+  }
+}
+@media (max-height: 510px) and (max-width: 920px) {
+  .bookingbar[data-chosen='true'] {
+    max-height: 45dvh;
+    gap: 6px;
+  }
+}
+
+.more-bookings summary {
+  cursor: pointer;
+  min-height: 44px;
+  padding-block: 10px;
+  color: var(--success);
+  font-weight: 580;
+}
+.more-bookings summary:focus-visible {
+  outline-offset: 1px;
+}
+.discovery .customer-summary {
+  gap: 0;
+}
+.discovery .customer-summary .bookingrow {
+  padding-inline: 0;
 }

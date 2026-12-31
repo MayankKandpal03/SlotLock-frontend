@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { ErrorState, Loading, Sheet } from '@/components/shared/Feedback'
 import { useWait } from '@/hooks/useClock'
+import { Refunds } from './Refunds'
 import { Rates, RateSummary } from './Rates'
 const activeKey = (id: number) => ['rules', id, 'active']
 const example =
@@ -66,7 +67,18 @@ function Editor({
       warn(e instanceof Error ? e.message : 'Check the YAML format.')
     }
   }
-  const [rates, setRates] = useState<Schema['Policy'] & { version: number }>()
+  const [editor, setEditor] = useState<{
+    mode: 'prices' | 'refunds'
+    policy: Schema['Policy'] & { version: number }
+  }>()
+  function open(mode: 'prices' | 'refunds') {
+    try {
+      const parsed = readPolicy(source)
+      setEditor({ mode, policy: { ...parsed, version: parsed.version ?? next } })
+    } catch (error) {
+      warn(error instanceof Error ? error.message : 'Check your draft')
+    }
+  }
   return (
     <div className="setup">
       <section className="stack">
@@ -114,21 +126,24 @@ function Editor({
         }}
       >
         <Field data-invalid={!!message}>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={!source || publish.isPending}
-            onClick={() => {
-              try {
-                const parsed = readPolicy(source)
-                setRates({ ...parsed, version: parsed.version ?? next })
-              } catch (error) {
-                warn(error instanceof Error ? error.message : 'Check your draft')
-              }
-            }}
-          >
-            Edit prices
-          </Button>
+          <div className="row">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!source || publish.isPending}
+              onClick={() => open('prices')}
+            >
+              Edit prices
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!source || publish.isPending}
+              onClick={() => open('refunds')}
+            >
+              Edit refunds
+            </Button>
+          </div>
           <FieldLabel htmlFor="yaml">New version {next} · YAML</FieldLabel>
           <textarea
             id="yaml"
@@ -137,12 +152,13 @@ function Editor({
             value={source}
             maxLength={16384}
             aria-invalid={!!message}
+            aria-describedby={message ? 'policy-error' : undefined}
             readOnly={publish.isPending}
             onChange={(e) => edit(e.target.value)}
           />
         </Field>
         {message && (
-          <p className="danger" role="alert">
+          <p className="danger" role="alert" id="policy-error">
             {message}
           </p>
         )}
@@ -166,13 +182,16 @@ function Editor({
         )}
         <Button disabled={publish.isPending || !!wait}>Publish new version</Button>
       </form>
-      {rates && (
+      {editor?.mode === 'refunds' && (
+        <Refunds policy={editor.policy} apply={edit} close={() => setEditor(undefined)} />
+      )}
+      {editor?.mode === 'prices' && (
         <Rates
           v={v}
-          policy={rates}
-          version={rates.version}
+          policy={editor.policy}
+          version={editor.policy.version}
           apply={edit}
-          close={() => setRates(undefined)}
+          close={() => setEditor(undefined)}
         />
       )}
       {review && (

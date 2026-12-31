@@ -101,6 +101,23 @@ async function respond(request: Request) {
   if (!account || request.headers.get('Authorization') !== 'Bearer demo-' + account.id)
     return error(401, 'Invalid or expired session')
   if (path === '/me') return ok(account)
+  // A single browser identity is shared by all tabs in the demo.
+  if (path === '/auth/sessions' && !post) {
+    const created = now()
+    const expires = new Date(Date.now() + 86400000).toISOString()
+    return ok([
+      {
+        id: 'demo',
+        user_id: account.id,
+        current: true,
+        version: 1,
+        created_at: created,
+        expires_at: expires,
+        sliding_expiry: expires,
+      } satisfies Schema['RefreshSessionResponse'],
+    ])
+  }
+  if (path === '/auth/logout_others' && post) return empty()
   const owner = (venue: number) =>
     account.role === 'owner' && db.venues.some((v) => v.id === venue && v.owner_id === account.id)
   const manages = (venue: number) =>
