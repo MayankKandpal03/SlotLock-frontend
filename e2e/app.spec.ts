@@ -123,6 +123,7 @@ test('a demo password reset is single-use and removes the token from the address
   await page.setViewportSize({ width: 320, height: 720 })
   await page.goto('/login')
   await page.getByRole('link', { name: 'Forgot password?' }).click()
+  await expect(page.getByRole('heading', { name: 'Forgot password?', exact: true })).toBeVisible()
   await page.getByLabel('Email').fill('user@example.com')
   await page.getByRole('button', { name: 'Send reset link' }).click()
   const inbox = page.getByRole('link', { name: 'Open demo reset link' })
