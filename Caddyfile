@@ -1,0 +1,26 @@
+{
+	admin off
+	persist_config off
+	auto_https off
+}
+
+:{$PORT:8080} {
+	# The refresh cookie is scoped to /auth. Strip only the general API prefix.
+	@backend path /auth/* /api/*
+	handle @backend {
+		uri strip_prefix /api
+		reverse_proxy {$RAILWAY_API_ORIGIN:http://backend:8000} {
+			transport http {
+				dial_timeout 5s
+				response_header_timeout 15s
+			}
+		}
+	}
+
+	handle {
+		root * /srv
+		encode zstd gzip
+		try_files {path} /index.html
+		file_server
+	}
+}

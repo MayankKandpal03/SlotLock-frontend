@@ -62,6 +62,28 @@ RAILWAY_API_ORIGIN=https://your-backend.up.railway.app
 
 On Railway, set `COOKIE_SECURE=true` and set both `APP_URL` and `CORS_ORIGINS` to your exact production frontend origin without a trailing slash. Keep the database, Redis, signing and mail credentials on Railway. Redeploy after changing variables. Check `/api/readyz` on the frontend domain, then sign in, reload `/profile` and sign out.
 
+## Optional Docker frontend
+
+Vercel continues to use the Vite build and [Vercel routes](vercel.json).
+For a container deployment, the [Dockerfile](Dockerfile) builds the real
+frontend with Node 24. Caddy serves the assets and React routes on `PORT`
+(default `8080`). Supply `RAILWAY_API_ORIGIN` at runtime, without a trailing
+slash or path. It defaults to `http://backend:8000` for a backend container
+named `backend` on the same Docker network.
+
+```sh
+docker build -t slotlock-web .
+docker run --rm --network slotlock -p 127.0.0.1:8080:8080 slotlock-web
+```
+
+For this local example, start the API on the existing `slotlock` network
+with `CORS_ORIGINS=http://127.0.0.1:8080` and `APP_URL=http://127.0.0.1:8080`.
+Use HTTPS and secure cookies in production. Check `/api/readyz` through the
+frontend, sign in and reload `/profile`. The [Caddyfile](Caddyfile) forwards
+`/auth/*` unchanged for the refresh cookie and strips `/api` for other
+API calls. The image needs no custom start command, database credentials
+or migration step.
+
 ## Where to look
 
 | Area | Implementation |
