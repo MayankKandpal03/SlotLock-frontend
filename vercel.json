@@ -1,17 +1,18 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
-  "routes": [
+  "rewrites": [
     {
-      "src": "/auth/(.*)",
-      "dest": "${RAILWAY_API_ORIGIN}/auth/$1",
-      "env": ["RAILWAY_API_ORIGIN"]
+      "source": "/auth/:path*",
+      "destination": "https://slotlock-backend.up.railway.app/auth/:path*"
     },
     {
-      "src": "/api/(.*)",
-      "dest": "${RAILWAY_API_ORIGIN}/$1",
-      "env": ["RAILWAY_API_ORIGIN"]
+      "source": "/api/:path*",
+      "destination": "https://slotlock-backend.up.railway.app/:path*"
     },
-    { "src": "^/[^.]*$", "dest": "/index.html" }
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
   ]
 }
